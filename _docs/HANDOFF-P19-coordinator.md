@@ -102,10 +102,7 @@ Each phase is done when its exit criteria are **seen working in the real app**.
    - **T1 basic:** in a Chorus Claude session, ask it to "remember that the test word is heron". A file
      appears under `~/.claude/projects/<repo-key>/memory/` and `MEMORY.md` links it. A *new* Chorus
      session in the same project answers "what is the test word?" without searching.
-   - **T2 worktrees:** a session in a Chorus worktree (`.chorus2/…`) of the same repo sees heron. The docs
-     say memory is keyed on the git repository, but `~/.claude/projects` already holds a separate
-     folder for a Chorus worktree (`P--Projects-ContactEstablished--chorus2-chorus-2-0-a6ae464a`), so
-     this is an open question. If worktrees don't share memory, threads won't either, and C1 must fix it.
+   - **T2 worktrees: PASSED 2026-12-12 (L90).** A session in a Chorus worktree saw a memory saved from the main checkout; its own folder has no `memory/`. Threads inherit project memory with no extra work.
    - **T3 path aliases:** memory is keyed by the repo's absolute path. This repo's memories (4 files)
      sit under `C--Projects-ContactEstablished-Chorus-2-0` from when it lived on `C:\Projects`. Sessions
      at `P:\Projects\…` get an empty folder, so moving a project orphans its memory. Decide whether
