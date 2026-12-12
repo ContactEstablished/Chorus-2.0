@@ -213,9 +213,9 @@ through `SubagentStart`/`SubagentStop` hooks; a merge flow for accepted work.
 | Q2 | One standing coordinator per project? | **No: every new session is its own coordinator** (follows from coordinator first) |
 | Q3 | Ask before starting agents? | **Yes, by default** (Matthew, 2026-12-12), with Start all |
 | Q4 | Limits | 3 agents working at once, 5 attempts then ask (Matthew), no default budget but usage always shown |
-| Q5 | Claude-only agents first? | Proposed: yes; Codex and opencode in C5 |
-| Q6 | Agents as Chorus sessions rather than Claude's subagents? | Proposed: yes, so they can be seen and steered |
-| Q7 | Percent from the agent's own checklist, "No plan yet" otherwise? | Proposed: yes |
+| Q5 | Claude-only agents first? | **Yes** (Matthew, 2026-12-12); Codex and opencode in C5 |
+| Q6 | Agents as Chorus sessions rather than Claude's subagents? | **Yes: full Chorus sessions in their own worktrees** (Matthew, 2026-12-12) |
+| Q7 | Percent from the agent's own checklist, "No plan yet" otherwise? | **Yes** (Matthew, 2026-12-12) |
 
 ## 5. Next, separately: P20 — a calmer Chorus
 Matthew, 2026-12-12: there is too much going on in Chorus's UI. Simplify it and remove distractions so
