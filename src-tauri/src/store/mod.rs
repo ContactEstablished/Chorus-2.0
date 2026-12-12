@@ -69,6 +69,8 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
     ("0031_maus_updates.sql", include_str!("../../migrations/0031_maus_updates.sql")),
     ("0032_council.sql", include_str!("../../migrations/0032_council.sql")),
     ("0033_council_runs_on.sql", include_str!("../../migrations/0033_council_runs_on.sql")),
+    ("0034_project_engram.sql", include_str!("../../migrations/0034_project_engram.sql")),
+    ("0035_remove_project_engram.sql", include_str!("../../migrations/0035_remove_project_engram.sql")),
 ];
 
 pub struct Store {
@@ -398,6 +400,35 @@ mod tests {
         on_disk.sort();
         let listed: Vec<String> = MIGRATION_FILES.iter().map(|(n, _)| (*n).to_owned()).collect();
         assert_eq!(on_disk, listed, "every file in src-tauri/migrations must be listed in MIGRATION_FILES");
+    }
+
+    /// D142: a database from the unmerged 0.2.0 build, with Engram on for a project, loses only
+    /// Engram's column and table.
+    #[test]
+    fn removing_engram_keeps_projects() {
+        let conn = database_at_version(34);
+        conn.execute_batch(
+            "INSERT INTO projects (id, name, folder, colour, position, created_at, engram) VALUES (1, 'Kept', 'C:\\w', '#f472b6', 0, 1, 1);
+             INSERT INTO project_engram_folders (project_id, folder) VALUES (1, 'C:\\w\\a');",
+        )
+        .unwrap();
+        let store = Store::init(conn).unwrap();
+        store
+            .with(|c| {
+                let name: String = c.query_row("SELECT name FROM projects WHERE id = 1", [], |r| r.get(0))?;
+                assert_eq!(name, "Kept");
+                let columns: Vec<String> =
+                    c.prepare("SELECT name FROM pragma_table_info('projects')")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                assert!(!columns.iter().any(|n| n == "engram"), "{columns:?}");
+                let tables: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM sqlite_schema WHERE name = 'project_engram_folders'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(tables, 0);
+                Ok(())
+            })
+            .unwrap();
     }
 
     #[test]
