@@ -724,3 +724,9 @@ project, and also in a session in a Chorus worktree (`.chorus2\chorus-2-0\<id>`)
 repo's memory, as documented, and Chorus's allow-listed environment doesn't disturb it. Memory is
 keyed by the repo's path: memories made when a repo lived at another path (here `C:\Projects\…`) are
 not seen from the new one. Not yet tested: two sessions at once (T5), memory switched off (T6).
+
+**L91 — Run Tauri from the command line with `--verbose` (2026-12-12).** From inside a Chorus session,
+`npm run dev` and `npm run build` exited 0 or 1 with no output and did nothing, while
+`npx tauri dev|build --config … --verbose` ran. A run killed by a timeout leaves vite on port 1420 and
+a dev `chorus.exe` behind, and the next `tauri dev` then fails with "Port 1420 is already in use": look
+for both before retrying.
