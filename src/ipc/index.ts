@@ -2,6 +2,13 @@
 // never edit it by hand). Import IPC from here, not from bindings.ts directly.
 export { commands, events } from './bindings'
 export type {
+  AssignmentView,
+  Board,
+  Check,
+  Decision,
+  Section,
+  Shaped,
+  SubagentView,
   NarratorView,
   NarratorSettings,
   NarratorAction,
@@ -28,7 +35,6 @@ export type {
   Effort,
   EffortChoice,
   Flavor,
-  FleetClick,
   FolderCheck,
   GitFolder,
   GroupBy,
@@ -85,7 +91,6 @@ export type {
   NotificationsPage,
   NotificationAdded,
   AttentionNavigate,
-  FleetShown,
   FleetRoster,
   RosterRow,
   AddressState,

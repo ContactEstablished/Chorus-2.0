@@ -5,7 +5,10 @@
  * Everything shown comes from recorded history; nothing here infers session state.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { commands, unwrap, type SessionHistory, type SessionSummary, type PendingReply, type NarratorView, type SessionProgress, type TurnEntry } from '../../ipc'
+import { commands, unwrap, type SessionHistory, type SessionSummary, type PendingReply, type NarratorView, type SessionProgress, type SubagentView, type TurnEntry } from '../../ipc'
+import AgentBoard from './AgentBoard.vue'
+import AgentReport from './AgentReport.vue'
+import { fromSubagent, handbackAgent, handbackBody, reportsIn, type AgentCard } from './agents'
 import NarratorPanel from './NarratorPanel.vue'
 import ProgressPanel from './ProgressPanel.vue'
 import ReplyCard from './ReplyCard.vue'
@@ -43,6 +46,24 @@ function toggle(id: number): void {
 const latestTurn = computed(() => history.value?.turns.at(-1))
 const grill = computed(() => (latestTurn.value?.endReason ? parseGrill(latestTurn.value.finalMessage) : []))
 const notice = (turn: TurnEntry) => systemNotice(turn.prompt)
+
+// P19 S2: Claude Code's own sub-agents, as cards under the turn that launched them. A hand-back
+// prompt becomes one line that opens its agent's report instead of the raw envelope.
+const subagents = ref<SubagentView[]>([])
+const cards = computed<AgentCard[]>(() => subagents.value.map(fromSubagent))
+const tally = computed(() => reportsIn(cards.value))
+const cardsOf = (turn: TurnEntry) => cards.value.filter((c) => c.turnId === turn.id)
+const reportOpen = ref<number | null>(null)
+function openCard(c: AgentCard): void { reportOpen.value = cards.value.findIndex((x) => x.key === c.key) }
+function openLocal(turn: TurnEntry, i: number): void { const c = cardsOf(turn)[i]; if (c) openCard(c) }
+/** A hand-back turn: its agent's card when Chorus recorded the launch, else just the report text. */
+function handback(turn: TurnEntry): { card: AgentCard | null; body: string } | null {
+  const id = handbackAgent(turn.prompt)
+  if (!id && turn.promptSource !== 'subagent') return null
+  return { card: cards.value.find((c) => c.agentId === id) ?? null, body: handbackBody(turn.prompt) }
+}
+/** The newest turn with a board, for the pinned summary's Show. */
+const boardTurn = computed(() => [...cards.value].reverse().find((c) => c.turnId !== null)?.turnId ?? null)
 
 // The view sticks to the newest content until the reader scrolls up; then a button offers the way
 // back and counts what arrived meanwhile.
@@ -98,6 +119,12 @@ async function load(): Promise<void> {
       const n = await unwrap(commands.sessionNarrator(id))
       if (!disposed && current === generation) { narrator.value = n; narratorError.value = '' }
     } catch (e) { if (!disposed && current === generation) narratorError.value = /command.*not found|unknown command/i.test(String(e)) ? 'Restart Chorus 2 to load the updated narrator backend.' : String(e) }
+    if (props.session.agent === 'claude') {
+      try {
+        const sa = await unwrap(commands.sessionSubagents(id))
+        if (!disposed && current === generation) subagents.value = sa
+      } catch { /* An older back end without sub-agents: the timeline still works. */ }
+    }
     // The Progress panel (P16) has its own read, so a failure there never stops the timeline.
     if (props.session.hasEventChannel) {
       try {
@@ -125,7 +152,7 @@ async function loadEarlier(): Promise<void> {
 }
 watch(() => props.session.id, () => {
   following.value = true; seen.value = 0; limit.value = PAGE; expanded.value.clear()
-  history.value = null; pending.value = []; narrator.value = null; narratorError.value = ''; progress.value = null; progressError.value = ''
+  history.value = null; pending.value = []; subagents.value = []; reportOpen.value = null; narrator.value = null; narratorError.value = ''; progress.value = null; progressError.value = ''
   void load()
 }, { immediate: true })
 onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resizeObserver?.disconnect() })
@@ -134,7 +161,16 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
 <template>
   <div class="friendly">
     <div class="thread">
-      <div v-if="session.hasEventChannel" class="pinned"><ProgressPanel :session="session" :progress="progress" :error="progressError" /></div>
+      <div v-if="session.hasEventChannel" class="pinned">
+        <ProgressPanel :session="session" :progress="progress" :error="progressError" />
+        <div v-if="cards.length" class="agents-strip">
+          <strong>Sub-agents</strong><span class="counter">{{ cards.length }}</span>
+          <span class="strip-track" aria-hidden="true"><i :style="{ width: `${(100 * tally.done) / tally.total}%` }" /></span>
+          <span class="muted">{{ tally.done }} of {{ tally.total }} reports in<template v-if="tally.total - tally.done"> · {{ tally.total - tally.done }} working</template></span>
+          <span class="grow" />
+          <button v-if="boardTurn !== null" class="quiet" @click="scrollToTurn(boardTurn)">Show</button>
+        </div>
+      </div>
       <div ref="viewport" class="conversation scroll" @scroll="trackScroll">
         <div ref="content" class="content">
           <p v-if="error" class="error" role="alert">History could not refresh: {{ error }}. <button class="quiet" @click="emit('raw')">Open Raw</button></p>
@@ -152,8 +188,22 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
                 <span class="end" :class="endLabel(turn).cls"><span v-if="!turn.endReason" class="dot pulse st-working" />{{ endLabel(turn).label }}</span>
               </div>
 
+              <!-- A sub-agent's report coming back: one line that opens it, never the raw envelope. -->
+              <div v-if="handback(turn)" class="system handback">
+                <template v-if="handback(turn)!.card">
+                  <button class="quiet sys-line" @click="openCard(handback(turn)!.card!)">
+                    <Icon name="agents" :size="14" /><span class="sys-title">Agent {{ handback(turn)!.card!.letter }} reported · {{ handback(turn)!.card!.title }}</span><span class="sys-open">Report</span>
+                  </button>
+                </template>
+                <template v-else>
+                  <button class="quiet sys-line" :aria-expanded="expanded.has(turn.id)" @click="toggle(turn.id)">
+                    <Icon name="agents" :size="14" /><span class="sys-title">A sub-agent reported</span><Icon :name="expanded.has(turn.id) ? 'chevronDown' : 'chevronRight'" :size="13" />
+                  </button>
+                  <div v-if="expanded.has(turn.id)" class="handback-body"><MessageContent compact :session-id="session.id" :text="handback(turn)!.body" /></div>
+                </template>
+              </div>
               <!-- What you sent. A harness-made prompt is a quiet system line, not your words. -->
-              <div v-if="notice(turn)" class="system">
+              <div v-else-if="notice(turn)" class="system">
                 <button class="quiet sys-line" :aria-expanded="expanded.has(turn.id)" @click="toggle(turn.id)">
                   <Icon name="info" :size="14" /><span class="sys-title">{{ notice(turn)!.title }}</span><Icon :name="expanded.has(turn.id) ? 'chevronDown' : 'chevronRight'" :size="13" />
                 </button>
@@ -169,6 +219,8 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
                   <span class="sr-only">You</span>
                 </span>
               </div>
+
+              <AgentBoard v-if="cardsOf(turn).length" class="turn-board" :cards="cardsOf(turn)" @open="openLocal(turn, $event)" />
 
               <!-- What the agent did: open while it works, folded once it has replied. -->
               <details v-if="hasWork(turn)" class="work" :open="!turn.endReason">
@@ -228,6 +280,8 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
       </button>
     </div>
 
+    <AgentReport v-if="reportOpen !== null && cards[reportOpen]" :cards="cards" :index="reportOpen" :session-id="session.id" @move="reportOpen = $event" @close="reportOpen = null" />
+
     <div class="dock">
       <div class="dock-inner">
         <div v-if="pending.length" class="pending">
@@ -244,12 +298,12 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
 <style scoped>
 .friendly { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .thread { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.pinned { flex: none; padding: 14px clamp(18px, 3vw, 40px) 0; }
-.pinned > * { max-width: 920px; margin: 0 auto; }
+.pinned { flex: none; display: grid; gap: 8px; padding: 14px clamp(18px, 2vw, 38px) 0; }
+.pinned > * { max-width: 1600px; margin: 0 auto; }
 /* Positioned, so anything absolute inside a message (a screen-reader label) scrolls with it
    instead of hanging below the thread and making the whole page scroll. */
-.conversation { position: relative; flex: 1; min-height: 0; padding: 18px clamp(18px, 3vw, 40px) 16px; }
-.content { max-width: 920px; margin: 0 auto; }
+.conversation { position: relative; flex: 1; min-height: 0; padding: 18px clamp(18px, 2vw, 38px) 16px; }
+.content { max-width: 1600px; margin: 0 auto; }
 .empty, .error { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
 .error { color: var(--status-failed); }
 .earlier { display: flex; justify-content: center; margin: 0 0 10px; }
@@ -288,6 +342,20 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
 .sys-line { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 12px; border-radius: var(--radius-pill); font-size: 12px; color: var(--text-muted); }
 .sys-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .system pre { width: 100%; margin: 0; padding: 12px 14px; font: 12px/1.6 var(--font-mono); color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+
+/* Sub-agents: a one-line tally pinned under Progress, the board in the turn that launched them,
+   and each hand-back as one line that opens its report. */
+.agents-strip { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 13px; }
+.agents-strip .counter { display: inline-flex; min-width: 22px; justify-content: center; padding: 0 7px; border-radius: var(--radius-pill); background: var(--surface-chip); color: var(--text-2); font-size: 12px; font-weight: 600; }
+.strip-track { display: block; width: 112px; height: 5px; border-radius: 20px; background: var(--border-strong); overflow: hidden; }
+.strip-track i { display: block; height: 100%; background: var(--accent); }
+.agents-strip .muted { color: var(--text-muted); }
+.agents-strip .grow { flex: 1; }
+.agents-strip button { font-size: 12.5px; padding: 3px 10px; }
+.turn-board { margin: 6px 0 4px; }
+.handback .sys-line { color: var(--text-2); }
+.sys-open { color: var(--accent); font-weight: 600; }
+.handback-body { width: 100%; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 
 /* The agent's work: a folded rail between your message and its reply. */
 .work { margin-left: 44px; padding-left: 16px; border-left: 2px solid var(--border-strong); }
@@ -340,8 +408,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-heigh
 .jump:hover { background: var(--accent-hover); }
 
 /* The dock: requests, the glance bar and the composer, always in reach. */
-.dock { flex: none; max-height: 62%; overflow: auto; padding: 10px clamp(18px, 3vw, 40px) 14px; border-top: 1px solid var(--border); background: var(--bg); scrollbar-width: thin; }
-.dock-inner { max-width: 920px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.dock { flex: none; max-height: 62%; overflow: auto; padding: 10px clamp(18px, 2vw, 38px) 14px; border-top: 1px solid var(--border); background: var(--bg); scrollbar-width: thin; }
+.dock-inner { max-width: 1600px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .pending { display: grid; gap: 10px; }
 
 @media (max-width: 720px) {

@@ -737,3 +737,9 @@ version of 0036; the database was at `user_version` 36 without the table, and Se
 Checks failed with "no such table". Migrations are versioned by count, so an edited one never
 reruns. Once a migration has been committed, put changes in the next number, even mid-phase. The fix
 here was `0037_project_checks.sql` with `IF NOT EXISTS`, since some dev databases have the table.
+
+**L93 — Run `npx vue-tsc --noEmit` directly and check its exit code (2026-12-13).** Inside a Chorus
+session `npm run typecheck` printed its header and exited 0 while `vue-tsc` had errors (the L91
+problem again). Two commits passed this way: P20's fleet strip removal left `FleetClick`/`FleetShown`
+in `src/ipc/index.ts`, and P19 C1's new types were never re-exported there. Run the tool itself:
+`npx vue-tsc --noEmit; echo $?`.

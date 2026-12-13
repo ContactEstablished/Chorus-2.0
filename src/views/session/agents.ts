@@ -1,0 +1,127 @@
+/**
+ * P19 S2: one shape for every delegated piece of work shown as a card: Claude Code's own
+ * sub-agents now, Chorus coordinator assignments next. Only recorded facts are shown; a missing
+ * report is never read as "everything passed".
+ */
+import type { Section, SubagentView } from '../../ipc'
+
+export type CardState = 'proposed' | 'working' | 'reported' | 'verifying' | 'accepted' | 'needs-you' | 'failed' | 'stopped'
+
+export interface AgentCard {
+  key: string
+  /** Claude Code's id for a sub-agent, to match its hand-back. */
+  agentId: string | null
+  /** "A", "B", … in launch order. */
+  letter: string
+  title: string
+  /** Two or three lines: what it is doing while working, its headline once it has reported. */
+  brief: string
+  state: CardState
+  doing: string | null
+  steps: [number, number] | null
+  /** A short factual footer, such as "Report in" or "Ended without a report". */
+  signal: string | null
+  /** The task it was given, in full. */
+  task: string
+  headline: string
+  opening: string
+  sections: Section[]
+  report: string | null
+  provider: string
+  model: string | null
+  kind: string | null
+  startedSecs: number
+  endedSecs: number | null
+  turnId: number | null
+}
+
+export const STATE_LABEL: Record<CardState, string> = {
+  proposed: 'Proposed',
+  working: 'Working',
+  reported: 'Reported',
+  verifying: 'Verifying',
+  accepted: 'Accepted',
+  'needs-you': 'Needs you',
+  failed: 'Failed',
+  stopped: 'Stopped',
+}
+
+/** A, B, … Z, AA, AB, … */
+export function letter(i: number): string {
+  let n = i
+  let s = ''
+  do {
+    s = String.fromCharCode(65 + (n % 26)) + s
+    n = Math.floor(n / 26) - 1
+  } while (n >= 0)
+  return s
+}
+
+/** "claude-opus-5-5" → "Opus 5.5"; anything else as given. */
+export function modelLabel(model: string | null): string | null {
+  if (!model) return null
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(model)
+  const [, family = '', major = '', minor] = m ?? []
+  if (!family) return model
+  return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ''}`
+}
+
+export function fromSubagent(v: SubagentView, i: number): AgentCard {
+  const state: CardState = v.state === 'reported' ? 'reported' : v.state === 'failed' ? 'failed' : v.state === 'stopped' ? 'stopped' : 'working'
+  const s = v.shaped
+  const brief =
+    state === 'working' ? (v.doing ?? 'Starting…') : state === 'reported' ? s?.headline || 'Report in.' : state === 'failed' ? 'The agent failed before it reported.' : 'Its session ended before it reported.'
+  return {
+    key: `sub-${v.id}`,
+    agentId: v.agentId,
+    letter: letter(i),
+    title: v.description,
+    brief,
+    state,
+    doing: v.doing,
+    steps: null,
+    signal: state === 'reported' ? 'Report in' : state === 'failed' ? 'Failed' : state === 'stopped' ? 'Ended without a report' : null,
+    task: v.brief,
+    headline: s?.headline ?? '',
+    opening: s?.opening ?? '',
+    sections: s?.sections ?? [],
+    report: v.report,
+    provider: 'Claude Code',
+    model: modelLabel(v.model),
+    kind: v.agentType,
+    startedSecs: v.startedAtSecs,
+    endedSecs: v.endedAtSecs,
+    turnId: v.turnId,
+  }
+}
+
+/** How many have a report in, out of how many; a report in is not the same as accepted. */
+export function reportsIn(cards: AgentCard[]): { done: number; total: number } {
+  return { done: cards.filter((c) => c.state !== 'working' && c.state !== 'proposed').length, total: cards.length }
+}
+
+/** Sections that carry problems open by default; the rest stay folded, the first open when nothing precedes it. */
+export function openByDefault(section: Section, index: number, hasOpening: boolean): boolean {
+  if (/unverif|not verified|couldn.t confirm/i.test(section.title)) return false
+  if (/miss|risk|issue|problem|fail|concern|finding/i.test(section.title)) return true
+  return index === 0 && !hasOpening
+}
+
+/** The agent id in a hand-back envelope, so its line can open that agent's report. */
+export function handbackAgent(prompt: string | null): string | null {
+  const m = /^\s*<agent-message from="([A-Za-z0-9_-]{6,64})">\s*\[Subagent hand-back\]/.exec(prompt ?? '')
+  return m?.[1] ?? null
+}
+
+/** The report inside a hand-back envelope, for hand-backs recorded before Chorus tracked sub-agents. */
+export function handbackBody(prompt: string | null): string {
+  const text = prompt ?? ''
+  const start = text.indexOf('The report follows:')
+  const body = start >= 0 ? text.slice(start + 'The report follows:'.length) : text
+  const end = body.indexOf('</agent-message>')
+  return (end >= 0 ? body.slice(0, end) : body)
+    .split('\n')
+    .map((l) => (l.startsWith('  ') ? l.slice(2) : l))
+    .join('\n')
+    .trim()
+}
