@@ -730,3 +730,10 @@ not seen from the new one. Not yet tested: two sessions at once (T5), memory swi
 `npx tauri dev|build --config … --verbose` ran. A run killed by a timeout leaves vite on port 1420 and
 a dev `chorus.exe` behind, and the next `tauri dev` then fails with "Port 1420 is already in use": look
 for both before retrying.
+
+**L92 — Never change a migration a dev build may have applied (2026-12-13).** P19 added
+`project_checks` to `0036_coordinator.sql` after the user's dev build had already run the first
+version of 0036; the database was at `user_version` 36 without the table, and Settings → Projects →
+Checks failed with "no such table". Migrations are versioned by count, so an edited one never
+reruns. Once a migration has been committed, put changes in the next number, even mid-phase. The fix
+here was `0037_project_checks.sql` with `IF NOT EXISTS`, since some dev databases have the table.

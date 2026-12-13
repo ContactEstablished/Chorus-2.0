@@ -73,6 +73,7 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
     ("0034_project_engram.sql", include_str!("../../migrations/0034_project_engram.sql")),
     ("0035_remove_project_engram.sql", include_str!("../../migrations/0035_remove_project_engram.sql")),
     ("0036_coordinator.sql", include_str!("../../migrations/0036_coordinator.sql")),
+    ("0037_project_checks.sql", include_str!("../../migrations/0037_project_checks.sql")),
 ];
 
 pub struct Store {
