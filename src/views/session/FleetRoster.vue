@@ -13,8 +13,7 @@ onMounted(() => void fleet.init())
 </script>
 
 <template>
-  <details class="roster">
-    <summary>Fleet addresses</summary>
+  <div class="roster">
     <p v-if="fleet.roster.unreadable" class="warn">{{ fleet.roster.unreadable }} Addresses are unknown until it can be read.</p>
     <ul>
       <li v-for="r in fleet.roster.rows" :key="r.sessionId">
@@ -28,21 +27,16 @@ onMounted(() => void fleet.init())
         <li v-for="n in fleet.roster.others" :key="n"><span class="addr">{{ n }}</span></li>
       </ul>
     </template>
-  </details>
+  </div>
 </template>
 
 <style scoped>
 .roster {
   font-size: 12.5px;
 }
-summary {
-  cursor: pointer;
-  color: var(--text-2);
-  font-weight: 600;
-}
 ul {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;

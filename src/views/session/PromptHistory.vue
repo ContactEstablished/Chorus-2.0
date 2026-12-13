@@ -10,7 +10,7 @@ import { systemNotice } from './conversation'
 
 const props = defineProps<{ session: SessionSummary }>()
 /** `jump`: show this turn in the Friendly conversation. */
-const emit = defineEmits<{ jump: [turnId: number] }>()
+const emit = defineEmits<{ jump: [turnId: number]; total: [count: number] }>()
 const history = ref<SessionHistory | null>(null)
 const error = ref<string | null>(null)
 const open = ref<number | null>(null)
@@ -20,6 +20,7 @@ const SHOWN = 50
 async function load(): Promise<void> {
   try {
     history.value = await unwrap(commands.sessionHistory(props.session.id, SHOWN))
+    emit('total', history.value.total)
     error.value = null
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -53,7 +54,6 @@ const endOf = (t: TurnEntry) => (t.endReason ? (END[t.endReason] ?? t.endReason)
 
 <template>
   <section class="history">
-    <h3>Prompts <span v-if="history" class="n">{{ history.total }}</span></h3>
     <p v-if="error" class="error">{{ error }}</p>
     <p v-if="history && !history.turns.length" class="hint">
       {{ session.hasEventChannel ? 'No prompts yet. Each one you send is recorded here.' : 'Chorus records no turns for this agent yet.' }}

@@ -6,6 +6,7 @@
  */
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import Icon from '../../components/Icon.vue'
+import Accordion from '../../components/Accordion.vue'
 import { AGENT_LOGOS } from '../../components/agentLogos'
 import { compactPath } from '../../shell/compactPath'
 import SessionTerminal from '../../raw/SessionTerminal.vue'
@@ -16,7 +17,6 @@ import FleetRoster from './FleetRoster.vue'
 import SessionStrip from './SessionStrip.vue'
 import SessionFacts from './SessionFacts.vue'
 import PromptHistory from './PromptHistory.vue'
-import ActionChannels from './ActionChannels.vue'
 import FriendlyTimeline from './FriendlyTimeline.vue'
 import { commands, type Attention, type SessionSummary, type WorktreeClose } from '../../ipc'
 import { terminalFor } from '../../components/terminals'
@@ -34,6 +34,7 @@ const props = defineProps<{ sessionId: number }>()
 const mode = ref<'friendly' | 'raw'>('friendly')
 // The details panel's prompt list can scroll the Friendly conversation to a turn.
 const timeline = ref<InstanceType<typeof FriendlyTimeline> | null>(null)
+const promptCount = ref<number | null>(null)
 async function showTurn(turnId: number): Promise<void> {
   mode.value = 'friendly'
   await nextTick()
@@ -337,18 +338,20 @@ async function send(bytes: string): Promise<void> {
       </div>
 
       <aside v-show="layout.detailsOpen" id="session-details" class="panel scroll" aria-label="Session details">
-        <ActionChannels :session-id="s.id" :live="s.live" />
         <div class="where">
           <span v-if="s.providerName || s.options.model" class="mono">{{ s.providerName }}<template v-if="s.providerName && s.options.model"> / </template>{{ s.options.model }}</span>
           <code :title="s.cwd">{{ compactPath(shortPath(s.cwd, app.info?.homeDir ?? null)) }}</code>
           <AddressChip v-if="s.agent === 'claude'" :session-id="s.id" />
         </div>
-        <PromptHistory :session="s" @jump="showTurn" />
-        <SessionFacts :session="s" />
-        <details class="diagnostics">
-          <summary>Diagnostics</summary>
+        <Accordion id="details.prompts" title="Prompts" :count="promptCount" default-open>
+          <PromptHistory :session="s" @jump="showTurn" @total="promptCount = $event" />
+        </Accordion>
+        <Accordion id="details.facts" title="Session" default-open>
+          <SessionFacts :session="s" />
+        </Accordion>
+        <Accordion id="details.fleet" title="Fleet addresses">
           <FleetRoster />
-        </details>
+        </Accordion>
       </aside>
     </div>
   </section>
@@ -412,7 +415,6 @@ async function send(bytes: string): Promise<void> {
 .menu :deep(.export > button) { width: 100%; text-align: left; padding: 6px 10px; font-size: 13px; }
 .pin-row { display: flex; gap: 6px; padding: 4px; }
 .pin-row input { width: 100px; padding: 4px 8px; }
-.diagnostics summary { cursor: pointer; color: var(--text-muted); font-size: 12.5px; }
 .titles {
   flex: 1;
   min-width: 0;
@@ -639,7 +641,7 @@ async function send(bytes: string): Promise<void> {
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 10px;
   min-height: 0;
 }
 .gone {

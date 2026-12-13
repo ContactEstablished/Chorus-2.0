@@ -75,7 +75,6 @@ async function retag(tags: string[]): Promise<void> {
 
 <template>
   <section class="facts">
-    <h3>Session</h3>
     <dl>
       <dt>Project</dt>
       <dd>
