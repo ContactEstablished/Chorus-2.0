@@ -10,6 +10,7 @@ pub mod notifications;
 pub mod narrator;
 pub mod delivery;
 pub mod composer;
+pub mod coordinator;
 pub mod council;
 pub mod images;
 pub mod replies;
@@ -71,6 +72,7 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
     ("0033_council_runs_on.sql", include_str!("../../migrations/0033_council_runs_on.sql")),
     ("0034_project_engram.sql", include_str!("../../migrations/0034_project_engram.sql")),
     ("0035_remove_project_engram.sql", include_str!("../../migrations/0035_remove_project_engram.sql")),
+    ("0036_coordinator.sql", include_str!("../../migrations/0036_coordinator.sql")),
 ];
 
 pub struct Store {
