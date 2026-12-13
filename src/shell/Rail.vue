@@ -234,7 +234,6 @@ function onMenuKey(e: KeyboardEvent): void {
         >
           <span class="swatch" :style="{ background: p.colour }" />
           <span class="label">{{ p.name }}</span>
-          <span class="count">{{ perProject.get(p.id)?.count || '' }}</span>
           <span class="attn" :class="{ on: perProject.get(p.id)?.attention }" />
         </button>
         <button

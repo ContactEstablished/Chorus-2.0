@@ -87,7 +87,6 @@ const PILLS: { key: StatusFilter; label: string; st: string | null }[] = [
   { key: 'ready', label: 'Ready', st: 'ready' },
   { key: 'failed', label: 'Failed', st: 'failed' },
 ]
-const pillCount = (k: StatusFilter) => (k === 'all' ? c.value.total : c.value[k])
 
 const GROUPS: { key: GroupBy; label: string }[] = [
   { key: 'status', label: 'Status' },
@@ -117,7 +116,7 @@ function groupTone(key: string): string {
           :aria-checked="filter === p.key"
           @click="filter = p.key"
         >
-          <span class="dot" :class="{ neutral: !p.st }" />{{ p.label }} <span class="n">{{ pillCount(p.key) }}</span>
+          <span class="dot" :class="{ neutral: !p.st }" />{{ p.label }}
         </button>
       </div>
     </header>
@@ -229,12 +228,10 @@ h1 {
 .toolbar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  margin-bottom: 26px;
+  margin-bottom: 18px;
 }
 .tl {
   color: var(--text-muted);
