@@ -6,7 +6,6 @@ mod attention;
 mod council;
 mod events;
 mod export;
-mod fleet;
 mod fleet_registry;
 mod git;
 mod handoff;
@@ -103,10 +102,10 @@ pub fn run() {
             );
             attention.bind(&manager);
             app.manage(attention);
-            if let Err(e) = tray::install(app.handle(), fleet::wanted(&manager), handoff::updates::is_away(&manager)) {
+            if let Err(e) = tray::install(app.handle(), handoff::updates::is_away(&manager)) {
                 eprintln!("tray: {e}");
             }
-            // The strip and the tray mustn't keep Chorus running: closing the main window quits,
+            // The tray mustn't keep Chorus running: closing the main window quits,
             // as it did before they existed.
             if let Some(main) = app.get_webview_window("main") {
                 let quitting = app.handle().clone();
@@ -174,10 +173,9 @@ pub fn run() {
             let routing = std::sync::Arc::new(routing::Routing::default());
             routing::start_observer(manager.clone(), routing.clone());
             app.manage(routing);
-            let strip = manager.clone();
+            let roster = manager.clone();
             app.manage(manager);
-            fleet::start(app.handle(), &strip);
-            app.manage(fleet_registry::start(app.handle(), &strip));
+            app.manage(fleet_registry::start(app.handle(), &roster));
             app::start_pulse(app.handle().clone());
             Ok(())
         })

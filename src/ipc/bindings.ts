@@ -177,12 +177,6 @@ export const commands = {
 	/**  Marks one notification read and returns the unread count. */
 	notificationRead: (id: number) => typedError<number, string>(__TAURI_INVOKE("notification_read", { id })),
 	notificationsReadAll: () => typedError<null, string>(__TAURI_INVOKE("notifications_read_all")),
-	fleetShown: () => __TAURI_INVOKE<boolean>("fleet_shown"),
-	fleetSetShown: (shown: boolean) => __TAURI_INVOKE<void>("fleet_set_shown", { shown }),
-	/**  A chip on the strip was clicked: bring the main window forward on that session. */
-	fleetOpenSession: (sessionId: number) => typedError<null, string>(__TAURI_INVOKE("fleet_open_session", { sessionId })),
-	/**  The strip's geometry, styles and the foreground window, for runtime checks (D23). */
-	fleetProbe: () => typedError<FleetProbe, string>(__TAURI_INVOKE("fleet_probe")),
 	/**  Exports a session's history. Returns none when the save dialog is cancelled. */
 	sessionExport: (sessionId: number, includeTranscript: boolean) => typedError<{
 	path: string,
@@ -311,9 +305,7 @@ export const events = {
 	attentionNavigate: makeEvent<AttentionNavigate>("attention-navigate"),
 	backendPulse: makeEvent<BackendPulse>("backend-pulse"),
 	councilUpdated: makeEvent<CouncilUpdated>("council-updated"),
-	fleetClick: makeEvent<FleetClick>("fleet-click"),
 	fleetRosterChanged: makeEvent<FleetRosterChanged>("fleet-roster-changed"),
-	fleetShown: makeEvent<FleetShown>("fleet-shown"),
 	handoffChanged: makeEvent<HandoffChanged>("handoff-changed"),
 	loopUpdated: makeEvent<LoopUpdated>("loop-updated"),
 	mausUpdatesChanged: makeEvent<MausUpdatesChanged>("maus-updates-changed"),
@@ -1073,28 +1065,6 @@ export type FileView = {
 /**  Dev or release, as the front end sees it. */
 export type Flavor = "dev" | "release";
 
-/**
- *  A click on the strip, in physical pixels from its top-left corner. The page turns it into a
- *  click on the element under that point.
- */
-export type FleetClick = {
-	x: number,
-	y: number,
-};
-
-export type FleetProbe = {
-	hwnd: string,
-	left: number,
-	top: number,
-	width: number,
-	height: number,
-	dpi: number,
-	noActivate: boolean,
-	topmost: boolean,
-	shield: boolean,
-	foregroundHwnd: string,
-};
-
 export type FleetRoster = {
 	/**  Why the registry couldn't be read; the addresses are then unknown. */
 	unreadable: string | null,
@@ -1105,11 +1075,6 @@ export type FleetRoster = {
 
 export type FleetRosterChanged = {
 	roster: FleetRoster,
-};
-
-/**  Whether the strip is shown, for Settings. */
-export type FleetShown = {
-	shown: boolean,
 };
 
 /**  What New session learns about a folder as it's typed or picked. */

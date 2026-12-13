@@ -15,7 +15,6 @@ pub mod agent;
 pub mod attention;
 pub mod inbox;
 pub mod badge;
-pub mod strip;
 pub mod export;
 pub mod fleet;
 pub mod batch;

@@ -8,7 +8,7 @@ use specta_typescript::Typescript;
 use std::path::Path;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
-use crate::{agents, app, attention, council, export, fleet, fleet_registry, lock, narrator, prefs, projects, providers, routing, sessions, splash, vault};
+use crate::{agents, app, attention, council, export, fleet_registry, lock, narrator, prefs, projects, providers, routing, sessions, splash, vault};
 use crate::{automations, bots, documents, instructions, notes, relay, run_loop};
 use crate::handoff;
 
@@ -114,10 +114,6 @@ pub fn builder() -> Builder<tauri::Wry> {
             attention::notifications_list,
             attention::notification_read,
             attention::notifications_read_all,
-            fleet::fleet_shown,
-            fleet::fleet_set_shown,
-            fleet::fleet_open_session,
-            fleet::fleet_probe,
             export::session_export,
             fleet_registry::fleet_roster,
             fleet_registry::fleet_acknowledge,
@@ -197,11 +193,9 @@ pub fn builder() -> Builder<tauri::Wry> {
         .events(collect_events![
             app::BackendPulse,
             sessions::SessionUpdated,
-            fleet::FleetClick,
             // P7
             attention::NotificationAdded,
             attention::AttentionNavigate,
-            fleet::FleetShown,
             fleet_registry::FleetRosterChanged,
             prefs::PrefsChanged,
             // p15
@@ -278,7 +272,6 @@ mod tests {
         };
         let named = |commands: &[&str]| commands.iter().map(|c| command_list::allow(c)).collect::<BTreeSet<_>>();
         assert_eq!(grants("main"), BTreeSet::from(["main-window".to_owned()]));
-        assert_eq!(grants("fleet"), named(&["sessions_list", "prefs_get", "fleet_open_session"]));
         assert_eq!(grants("splash"), named(&["restore_progress"]));
         let set = command_list::main_window_set(&registered);
         assert!(registered.iter().all(|c| set.contains(&format!("\"{}\"", command_list::allow(c)))));

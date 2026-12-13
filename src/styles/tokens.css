@@ -146,13 +146,6 @@ pre {
   font-family: var(--font-mono);
 }
 
-/* The fleet strip window draws its own rounded pill on a transparent-looking background. */
-html.fleet,
-html.fleet body {
-  background: var(--bg);
-  overflow: hidden;
-}
-
 button,
 input,
 select,

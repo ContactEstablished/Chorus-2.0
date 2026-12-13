@@ -10,23 +10,20 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
-use crate::{attention, fleet};
+use crate::attention;
 
 const TRAY: &str = "chorus";
 /// The taskbar overlay is drawn on its own small canvas.
 const OVERLAY_PX: u32 = 32;
 
-static STRIP_ITEM: OnceLock<CheckMenuItem<Wry>> = OnceLock::new();
 static AWAY_ITEM: OnceLock<CheckMenuItem<Wry>> = OnceLock::new();
 
-pub fn install(app: &AppHandle, strip_shown: bool, away: bool) -> tauri::Result<()> {
+pub fn install(app: &AppHandle, away: bool) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Chorus", true, None::<&str>)?;
-    let strip = CheckMenuItem::with_id(app, "strip", "Show fleet strip", true, strip_shown, None::<&str>)?;
     // D135: while away, Chorus messages Matthew through MausBot when sessions finish or need him.
     let away_item = CheckMenuItem::with_id(app, "away", "I'm away (message me on MausBot)", true, away, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Chorus", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &strip, &away_item, &PredefinedMenuItem::separator(app)?, &quit])?;
-    let _ = STRIP_ITEM.set(strip);
+    let menu = Menu::with_items(app, &[&open, &away_item, &PredefinedMenuItem::separator(app)?, &quit])?;
     let _ = AWAY_ITEM.set(away_item);
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip(badge::tooltip(0))
@@ -34,10 +31,6 @@ pub fn install(app: &AppHandle, strip_shown: bool, away: bool) -> tauri::Result<
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => attention::show_main(app, None),
-            "strip" => {
-                let show = !fleet::is_shown(app);
-                fleet::set_shown(app, show);
-            }
             "away" => {
                 let m = app.state::<std::sync::Arc<crate::sessions::SessionManager>>().inner().clone();
                 // Off the main thread: the change reads and writes the store.
@@ -61,17 +54,6 @@ pub fn install(app: &AppHandle, strip_shown: bool, away: bool) -> tauri::Result<
     }
     tray.build(app)?;
     Ok(())
-}
-
-/// Keeps the menu's tick in step when the strip is shown or hidden elsewhere.
-pub fn strip_checked(shown: bool) {
-    if let Some(item) = STRIP_ITEM.get() {
-        // Posted, not waited for: the setter waits for the main thread (see `Attention::observe`).
-        let tick = item.clone();
-        let _ = item.app_handle().run_on_main_thread(move || {
-            let _ = tick.set_checked(shown);
-        });
-    }
 }
 
 /// Keeps the Away tick in step when it changes elsewhere (the title bar, Settings).
