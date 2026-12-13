@@ -488,6 +488,8 @@ fn fire(m: &Arc<SessionManager>, a: &AutoRow, trigger: Trigger, due_at: i64) -> 
         bot_id: Some(bot.id),
         first_prompt: Some(a.prompt.clone()),
         loop_step: None,
+        role: None,
+        coordinator_of: None,
     };
     match m.create(request) {
         Ok(s) if s.live => record_run(store, a.id, trigger, due_at, Outcome::Started, Some(s.id), None),

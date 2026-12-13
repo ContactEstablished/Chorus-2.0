@@ -238,6 +238,16 @@ pub fn serve(m: &SessionManager, session_id: u32, token: &str, body: &str) -> Re
     if !m.hook_token_matches(session_id, token) {
         return Err(());
     }
+    // P19: a coordinator is also served its tools.
+    if crate::coordinator::is_coordinator(m, session_id) {
+        let mut tools = core::tool_list();
+        if let (Some(list), Some(more)) = (tools.as_array_mut(), chorus_core::coordinator::tool_list().as_array()) {
+            list.extend(more.iter().cloned());
+        }
+        return Ok(chorus_core::run_loop::tools::respond_with(body, &tools, |name, args| {
+            if name == core::TOOL_NAME { tool_call(m, session_id, name, args) } else { crate::coordinator::call(m, session_id, name, args) }
+        }));
+    }
     Ok(chorus_core::run_loop::tools::respond_with(body, &core::tool_list(), |name, args| tool_call(m, session_id, name, args)))
 }
 

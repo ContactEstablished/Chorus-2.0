@@ -23,29 +23,31 @@ pub const MAX_MESSAGE: usize = 8_000;
 pub const MAX_HEADLINE: usize = 1_200;
 pub const MAX_DETAILS: usize = 24_000;
 pub const MAX_NOTE: usize = 2_000;
+/// A coordinator's built-in tools (`--tools`): reading only (Q1, delegate only).
+pub const COORDINATOR_BUILTIN_TOOLS: &str = "Read,Grep,Glob";
 
 /// What a session is (P19). Every session before P19 is `Direct`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "kebab-case")]
-pub enum Role {
+pub enum SessionRole {
     Direct,
     Coordinator,
     Worker,
 }
 
-impl Role {
+impl SessionRole {
     pub fn as_str(self) -> &'static str {
         match self {
-            Role::Direct => "direct",
-            Role::Coordinator => "coordinator",
-            Role::Worker => "worker",
+            SessionRole::Direct => "direct",
+            SessionRole::Coordinator => "coordinator",
+            SessionRole::Worker => "worker",
         }
     }
-    pub fn parse(s: &str) -> Option<Role> {
+    pub fn parse(s: &str) -> Option<SessionRole> {
         match s {
-            "direct" => Some(Role::Direct),
-            "coordinator" => Some(Role::Coordinator),
-            "worker" => Some(Role::Worker),
+            "direct" => Some(SessionRole::Direct),
+            "coordinator" => Some(SessionRole::Coordinator),
+            "worker" => Some(SessionRole::Worker),
             _ => None,
         }
     }
@@ -362,6 +364,24 @@ pub fn parse_call(name: &str, args: &Value) -> Result<Call, String> {
     })
 }
 
+// ---- The Stop hook ----
+
+/// What Chorus answers a coordinator's Stop hook: block once when the turn hasn't called
+/// `finish_turn` (the C0 spike: Claude Code honours it and lets the second stop through, with
+/// `stop_hook_active`). `None` lets the turn end.
+pub fn stop_reply(payload: &Value, summarised_this_turn: bool) -> Option<Value> {
+    if payload.get("hook_event_name").and_then(Value::as_str) != Some("Stop") {
+        return None;
+    }
+    if summarised_this_turn || payload.get("stop_hook_active").and_then(Value::as_bool).unwrap_or(false) {
+        return None;
+    }
+    Some(json!({
+        "decision": "block",
+        "reason": "Call finish_turn with the user's summary (the headline first, then the details) before ending your turn."
+    }))
+}
+
 // ---- Reports and messages ----
 
 /// One step of an agent's checklist, as `progress.rs` reads it.
@@ -503,8 +523,8 @@ mod tests {
 
     #[test]
     fn roles_and_states_round_trip() {
-        for r in [Role::Direct, Role::Coordinator, Role::Worker] {
-            assert_eq!(Role::parse(r.as_str()), Some(r));
+        for r in [SessionRole::Direct, SessionRole::Coordinator, SessionRole::Worker] {
+            assert_eq!(SessionRole::parse(r.as_str()), Some(r));
         }
         for s in [State::Proposed, State::Working, State::Reported, State::Verifying, State::Accepted, State::NeedsYou, State::Stopped, State::TakenOver] {
             assert_eq!(State::parse(s.as_str()), Some(s));
@@ -619,6 +639,15 @@ mod tests {
             (State::Stopped, &list[..]),
         ]);
         assert_eq!(o, Overall { done: 1 + 2 + 1, total: 2 + 2 + 1, without_plan: 1 });
+    }
+
+    #[test]
+    fn the_stop_hook_blocks_once_and_only_without_a_summary() {
+        let stop = json!({"hook_event_name": "Stop", "stop_hook_active": false});
+        assert_eq!(stop_reply(&stop, false).unwrap()["decision"], "block");
+        assert!(stop_reply(&stop, true).is_none());
+        assert!(stop_reply(&json!({"hook_event_name": "Stop", "stop_hook_active": true}), false).is_none(), "the second stop goes through");
+        assert!(stop_reply(&json!({"hook_event_name": "PreToolUse"}), false).is_none());
     }
 
     #[test]

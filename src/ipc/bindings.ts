@@ -298,6 +298,17 @@ export const commands = {
 	councilRunDelete: (runId: number) => typedError<null, string>(__TAURI_INVOKE("council_run_delete", { runId })),
 	/**  Opens the run's findings file in the default app. */
 	councilFindingsOpen: (runId: number) => typedError<null, string>(__TAURI_INVOKE("council_findings_open", { runId })),
+	coordinatorBoard: (sessionId: number) => typedError<Board, string>(__TAURI_INVOKE("coordinator_board", { sessionId })),
+	assignmentStart: (sessionId: number, assignmentId: number) => typedError<Board, string>(__TAURI_INVOKE("assignment_start", { sessionId, assignmentId })),
+	/**
+	 *  Starts the proposals in order, as many as the agents-at-once limit allows; the rest wait, and
+	 *  the result says so.
+	 */
+	assignmentStartAll: (sessionId: number) => typedError<Board, string>(__TAURI_INVOKE("assignment_start_all", { sessionId })),
+	assignmentDismiss: (sessionId: number, assignmentId: number) => typedError<Board, string>(__TAURI_INVOKE("assignment_dismiss", { sessionId, assignmentId })),
+	assignmentDecide: (sessionId: number, assignmentId: number, decision: Decision) => typedError<Board, string>(__TAURI_INVOKE("assignment_decide", { sessionId, assignmentId, decision })),
+	projectChecks: (projectId: number) => typedError<Check[], string>(__TAURI_INVOKE("project_checks", { projectId })),
+	projectChecksSet: (projectId: number, checks: Check[]) => typedError<Check[], string>(__TAURI_INVOKE("project_checks_set", { projectId, checks })),
 };
 
 /** Events */
@@ -438,6 +449,37 @@ export type AskEntry = {
 	replyAction: SessionAction | null,
 };
 
+export type AssignmentEvent = {
+	atSecs: number,
+	kind: string,
+	fromState: State | null,
+	toState: State | null,
+	attempt: number,
+	detail: string | null,
+};
+
+export type AssignmentRow = {
+	id: number,
+	coordinatorId: number,
+	/**  The board's and the tools' name for it, such as "A3". */
+	label: string,
+	number: number,
+	summary: string,
+	brief: string,
+	state: State,
+	attempt: number,
+	allowed: number,
+	workerSessionId: number | null,
+	reportJson: string | null,
+	updatedAtSecs: number,
+};
+
+export type AssignmentView = {
+	/**  The agent's checklist; None: it keeps none ("No plan yet"). */
+	checklist: Step[] | null,
+	events: AssignmentEvent[],
+} & AssignmentRow;
+
 /**  In urgency order, most urgent first. */
 export type Attention = 
 /**  The agent waits for permission to act. */
@@ -523,6 +565,16 @@ export type BackendPulse = {
 
 /**  Who is working on the project now. */
 export type Baton = "chorus" | "mausbot" | "nobody";
+
+export type Board = {
+	sessionId: number,
+	role: SessionRole,
+	assignments: AssignmentView[],
+	overall: Overall,
+	working: number,
+	maxWorking: number,
+	summaries: SummaryRow[],
+};
 
 export type Bot = {
 	id: number,
@@ -902,6 +954,11 @@ export type CreateSession = {
 	routing?: RoutingLaunchChoice | null,
 	/**  P8: the Bot it starts from; its instructions and skills are copied at create. */
 	botId?: number | null,
+	/**
+	 *  P19: a coordinator (Claude Code only) or a direct session; left out, direct. Workers are
+	 *  never asked for over IPC: their coordinator starts them (`coordinator_of`).
+	 */
+	role?: SessionRole | null,
 };
 
 export type CredentialSummary = {
@@ -920,6 +977,8 @@ export type CredentialUse = {
 
 /**  OpenRouter's `provider.data_collection` preference (MR-D11). */
 export type DataCollection = "deny" | "allow";
+
+export type Decision = "continue" | "stop" | "take-over";
 
 export type Delivered = {
 	promptId: number,
@@ -1519,6 +1578,16 @@ export type Outcome =
 "missed" | 
 /**  A session an earlier run started was still busy (D85). */
 "skipped";
+
+/**
+ *  The board header's overall figure: done and total steps across the assignments, with accepted ones
+ *  counted whole, and how many open assignments have no plan (they're left out, and said so).
+ */
+export type Overall = {
+	done: number,
+	total: number,
+	withoutPlan: number,
+};
 
 export type PairingCode = {
 	code: string,
@@ -2211,6 +2280,9 @@ export type SessionProgress = {
 	split: TimeSplit | null,
 };
 
+/**  What a session is (P19). Every session before P19 is `Direct`. */
+export type SessionRole = "direct" | "coordinator" | "worker";
+
 export type SessionStatus = "running" | "exited" | "closed";
 
 /**  Everything the UI shows about a session. */
@@ -2366,6 +2438,29 @@ export type SpeedHistoryRow = {
 	lowestUptime1d: number | null,
 };
 
+/**  Where an assignment is (HANDOFF-P19 §2). */
+export type State = 
+/**  Waiting for the user's Start. */
+"proposed" | 
+/**  An agent is on it. */
+"working" | 
+/**  The agent's turn ended; its report went to the coordinator. */
+"reported" | 
+/**  The coordinator is checking it. */
+"verifying" | "accepted" | 
+/**  Out of attempts: the user chooses Continue, Stop or I'll take it. */
+"needs-you" | 
+/**  Stopped by the user or the coordinator, or dismissed before it started. */
+"stopped" | 
+/**  The user took it over: its agent became a direct session. */
+"taken-over";
+
+/**  One step of an agent's checklist, as `progress.rs` reads it. */
+export type Step = {
+	text: string,
+	done: boolean,
+};
+
 export type StepKind = "plan" | "build" | "check" | "tag";
 
 export type StepState = "running" | "done" | "failed";
@@ -2408,6 +2503,13 @@ export type Suggestion = {
 	what: string,
 	sends: string,
 	eta: string,
+};
+
+export type SummaryRow = {
+	id: number,
+	headline: string,
+	details: string,
+	atSecs: number,
 };
 
 export type TagUse = {

@@ -42,6 +42,8 @@ impl Fixture {
             bot_id: None,
             first_prompt: None,
             loop_step: None,
+            role: None,
+            coordinator_of: None,
         };
         let s = self.manager.create(req).unwrap();
         assert!(s.live, "shell should be running: {:?}", s.note);
@@ -724,6 +726,8 @@ fn bad_input_is_refused_at_the_boundary() {
         bot_id: None,
         first_prompt: None,
         loop_step: None,
+        role: None,
+        coordinator_of: None,
     };
     assert!(f.manager.create(req.clone()).unwrap_err().contains("full path"));
     req.cwd = f.dir.join("missing").display().to_string();
@@ -759,6 +763,8 @@ fn a_preset_launch_names_and_notes_its_sessions() {
         bot_id: None,
         first_prompt: None,
         loop_step: None,
+        role: None,
+        coordinator_of: None,
     };
     // A shell can't build: Workbench and Pair say so, and nothing starts.
     let refused = f.manager.launch(LaunchRequest { preset: Preset::Workbench, session: session.clone(), count: None }).unwrap_err();
@@ -804,7 +810,7 @@ fn worktree_request(f: &Fixture) -> CreateSession {
     CreateSession {
         agent: AgentKind::Shell, cwd: repo.display().to_string(), name: None, credential: None,
         cols: 100, rows: 30, options: Default::default(), provider_id: None, description: None,
-        project_id: None, tags: Vec::new(), workspace: Workspace::NewWorktree, routing: None, bot_id: None, first_prompt: None, loop_step: None,
+        project_id: None, tags: Vec::new(), workspace: Workspace::NewWorktree, routing: None, bot_id: None, first_prompt: None, loop_step: None, role: None, coordinator_of: None,
     }
 }
 
@@ -980,6 +986,8 @@ fn a_session_can_work_in_a_worktree_of_its_own() {
         bot_id: None,
         first_prompt: None,
         loop_step: None,
+        role: None,
+        coordinator_of: None,
     };
     let first = f.manager.create(request.clone()).unwrap();
     assert_eq!(first.tags, ["spike", "review"]);
@@ -1057,6 +1065,8 @@ fn a_worktree_git_removed_only_in_part_is_reported_so() {
             bot_id: None,
             first_prompt: None,
             loop_step: None,
+            role: None,
+            coordinator_of: None,
         })
         .unwrap();
     let wt = s.worktree.clone().unwrap();

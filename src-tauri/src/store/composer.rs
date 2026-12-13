@@ -106,6 +106,24 @@ pub fn enqueue(store: &Store, session: u32, run: u32, request: &str, revision: u
         Ok(id)
     })
 }
+/// P19: an instruction from Chorus itself (a coordinator's message, a rework, a report arriving),
+/// queued like the user's for the session's next confirmed pause. The user's draft is untouched.
+/// `text` is already scrubbed.
+pub fn enqueue_from_chorus(store: &Store, session: u32, run: u32, request: &str, text: &str) -> Result<u32, String> {
+    let count: u32 = store.with(|c| {
+        c.query_row("SELECT count(*) FROM prompt_queue WHERE session_id=?1 AND status IN ('queued','held')", [session], |r| r.get(0))
+    })?;
+    if count >= chorus_core::composer::MAX_QUEUED {
+        return Err("Its queue is full (32 instructions).".into());
+    }
+    store.with(|c| {
+        c.query_row(
+            "INSERT INTO prompt_queue(session_id,run_id,request_id,text,status,created_at,submitted_run_id,draft_revision,was_queued) VALUES (?1,?2,?3,?4,'queued',?5,?2,0,1) RETURNING id",
+            params![session, run, request, text, super::now_ms()],
+            |r| r.get(0),
+        )
+    })
+}
 pub fn oldest(store: &Store, session: u32) -> Result<Option<QueuedPrompt>, String> {
     let mut item = store.with(|c| c.query_row(&format!("{SELECT} WHERE q.session_id=?1 AND q.status IN ('queued','held') ORDER BY q.id LIMIT 1"), [session], row).optional())?;
     if let Some(q) = &mut item { q.images = super::images::list(store, session, Some(q.id))?; }

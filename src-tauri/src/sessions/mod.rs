@@ -39,6 +39,7 @@ use chorus_core::hooks as hk;
 use chorus_core::batch::{PTY_BATCH, SCRUB_CARRY_RELEASE_MS};
 use chorus_core::cli::{VersionFit, fit, parse_version};
 use chorus_core::conpty::{CURSOR_REPORT, Handshake};
+use chorus_core::coordinator::SessionRole;
 use chorus_core::env::{ChildEnvInput, compose_child_env, valid_secret_var};
 use chorus_core::launch::{self as launch_rules, Preset, Role, Slot};
 use chorus_core::measure::ledger::UsageSource;
@@ -237,6 +238,14 @@ pub struct CreateSession {
     #[serde(skip)]
     #[specta(skip)]
     pub loop_step: Option<LoopLaunch>,
+    /// P19: a coordinator (Claude Code only) or a direct session; left out, direct. Workers are
+    /// never asked for over IPC: their coordinator starts them (`coordinator_of`).
+    #[serde(default)]
+    pub role: Option<chorus_core::coordinator::SessionRole>,
+    /// P19: the coordinator a worker belongs to. Never from IPC.
+    #[serde(skip)]
+    #[specta(skip)]
+    pub coordinator_of: Option<u32>,
 }
 
 /// What a loop step adds to its session's launch (P15).
@@ -646,6 +655,14 @@ impl SessionManager {
             recorder.record(&self.store, source, &payload, &events, crate::store::now_ms());
             let reply = if agent == AgentKind::Claude && last_ask != recorder.newest_ask() {
                 recorder.hold_reply(&self.store, &payload)
+            } else if agent == AgentKind::Claude && crate::coordinator::is_coordinator(self, session_id) {
+                // P19: a coordinator's turn ends with finish_turn; its Stop hook is blocked once otherwise.
+                let summarised = crate::store::coordinator::summarised_this_turn(&self.store, session_id).unwrap_or(true);
+                chorus_core::coordinator::stop_reply(&payload, summarised).map(|v| {
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    let _ = tx.send(v);
+                    rx
+                })
             } else { None };
             (before != recorder.activity() || version != recorder.plan_version(), reply)
         };
@@ -757,7 +774,7 @@ impl SessionManager {
         self.open_live(id)?.current_run().ok_or_else(|| "the session isn't running".into())
     }
 
-    fn row(&self, id: u32) -> Result<SessionRow, String> {
+    pub(crate) fn row(&self, id: u32) -> Result<SessionRow, String> {
         rows::get(&self.store, id)?.ok_or_else(|| format!("no session {id}"))
     }
 
@@ -849,7 +866,7 @@ impl SessionManager {
         Ok(self.summary_of(&self.row(id)?))
     }
 
-    fn notify_id(&self, id: u32) {
+    pub(crate) fn notify_id(&self, id: u32) {
         let _ = self.publish(id);
     }
 
@@ -963,6 +980,14 @@ impl SessionManager {
         let tags = chorus_core::tags::clean_tags(&req.tags)?;
         let routing = routing::for_launch(&self.store, req.agent, req.provider_id, req.routing, &options)?;
         let bot = crate::bots::for_launch(&self.store, req.bot_id, req.agent)?;
+        let role = match (req.role, req.coordinator_of) {
+            (_, Some(_)) => SessionRole::Worker,
+            (Some(SessionRole::Worker), None) => return Err("A worker is started by its coordinator, not directly.".into()),
+            (Some(SessionRole::Coordinator), None) if req.agent != AgentKind::Claude => {
+                return Err("A coordinator runs on Claude Code; other agents can't coordinate yet.".into());
+            }
+            (r, None) => r.unwrap_or(SessionRole::Direct),
+        };
         let spec = req.agent.spec();
         // Chorus names the conversation up front where the agent lets it, so every later run can
         // resume it.
@@ -1014,6 +1039,9 @@ impl SessionManager {
         };
         drop(workspace_guard);
         tag_rows::set(&self.store, id, &tags)?;
+        if role != SessionRole::Direct {
+            crate::store::coordinator::set_role(&self.store, id, role, req.coordinator_of)?;
+        }
         crate::bots::attach(&self.store, id, bot.as_ref())?;
         let source = if req.loop_step.is_some() { "loop" } else { "automation" };
         crate::automations::stage_prompt(&self.store, id, source, req.first_prompt.as_deref())?;
@@ -1181,9 +1209,21 @@ impl SessionManager {
                     let setup = match row.agent {
                         // D135: Chorus's own MCP server (maus_send), its tool allowed without
                         // asking. `--mcp-config` takes several values, so `--settings` follows it.
+                        // P19: a coordinator's tools join it, and it gets only the read-only built-in
+                        // tools (delegate only, Q1; the spike showed `--tools` keeps MCP tools).
                         AgentKind::Claude if !loop_step => self.write_session_mcp(row.id, *port).and_then(|mcp| {
-                            let settings = self.write_claude_settings(row.id, &url, &[chorus_core::maus_updates::CLAUDE_TOOL_NAME])?;
-                            Ok(vec!["--mcp-config".to_owned(), mcp.display().to_string(), "--settings".to_owned(), settings.display().to_string()])
+                            let coordinator = crate::store::coordinator::role_of(&self.store, row.id)?.is_some_and(|(r, _)| r == SessionRole::Coordinator);
+                            let mut allow: Vec<String> = vec![chorus_core::maus_updates::CLAUDE_TOOL_NAME.to_owned()];
+                            if coordinator {
+                                allow.extend(chorus_core::coordinator::claude_tool_names());
+                            }
+                            let allow: Vec<&str> = allow.iter().map(String::as_str).collect();
+                            let settings = self.write_claude_settings(row.id, &url, &allow)?;
+                            let mut a = vec!["--mcp-config".to_owned(), mcp.display().to_string(), "--settings".to_owned(), settings.display().to_string()];
+                            if coordinator {
+                                a.extend(["--tools".to_owned(), chorus_core::coordinator::COORDINATOR_BUILTIN_TOOLS.to_owned()]);
+                            }
+                            Ok(a)
                         }),
                         AgentKind::Claude => self.write_claude_settings(row.id, &url, &[]).map(|p| vec!["--settings".to_owned(), p.display().to_string()]),
                         _ => agents::hook_relay()
@@ -1896,6 +1936,8 @@ impl SessionManager {
                 bot_id: None,
                 first_prompt: None,
                 loop_step: None,
+                role: None,
+                coordinator_of: None,
             };
             let (session, error) = match self.create_in(derived, worktree) {
                 Ok(s) => (Some(s), None),

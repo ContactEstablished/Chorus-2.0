@@ -6,7 +6,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use chorus_core::coordinator::{Progress, Role, State, label};
+use chorus_core::coordinator::{Progress, SessionRole, State, label};
 
 use super::{Store, now_ms};
 
@@ -25,8 +25,11 @@ pub struct AssignmentRow {
     pub allowed: u32,
     pub worker_session_id: Option<u32>,
     pub report_json: Option<String>,
-    pub created_at: i64,
+    /// Milliseconds, for the back end; the front end gets `updated_at_secs`.
+    #[serde(skip)]
+    #[specta(skip)]
     pub updated_at: i64,
+    pub updated_at_secs: u32,
 }
 
 impl AssignmentRow {
@@ -35,7 +38,7 @@ impl AssignmentRow {
     }
 }
 
-const COLUMNS: &str = "id, coordinator_id, number, summary, brief, state, attempt, allowed, worker_session_id, report_json, created_at, updated_at";
+const COLUMNS: &str = "id, coordinator_id, number, summary, brief, state, attempt, allowed, worker_session_id, report_json, updated_at";
 
 fn row(r: &Row<'_>) -> rusqlite::Result<AssignmentRow> {
     let number: u32 = r.get(2)?;
@@ -52,23 +55,27 @@ fn row(r: &Row<'_>) -> rusqlite::Result<AssignmentRow> {
         allowed: r.get(7)?,
         worker_session_id: r.get(8)?,
         report_json: r.get(9)?,
-        created_at: r.get(10)?,
-        updated_at: r.get(11)?,
+        updated_at: r.get(10)?,
+        updated_at_secs: secs(r.get(10)?),
     })
+}
+
+fn secs(ms: i64) -> u32 {
+    u32::try_from(ms / 1000).unwrap_or(0)
 }
 
 // ---- Roles ----
 
-pub fn set_role(store: &Store, session: u32, role: Role, coordinator: Option<u32>) -> Result<(), String> {
+pub fn set_role(store: &Store, session: u32, role: SessionRole, coordinator: Option<u32>) -> Result<(), String> {
     store.with(|c| c.execute("UPDATE sessions SET role = ?2, coordinator_id = ?3 WHERE id = ?1", params![session, role.as_str(), coordinator]).map(|_| ()))
 }
 
 /// A session's role and, for a worker, its coordinator. `None` when there is no such session.
-pub fn role_of(store: &Store, session: u32) -> Result<Option<(Role, Option<u32>)>, String> {
+pub fn role_of(store: &Store, session: u32) -> Result<Option<(SessionRole, Option<u32>)>, String> {
     store.with(|c| {
         c.query_row("SELECT role, coordinator_id FROM sessions WHERE id = ?1", params![session], |r| {
             let role: String = r.get(0)?;
-            Ok((Role::parse(&role).unwrap_or(Role::Direct), r.get(1)?))
+            Ok((SessionRole::parse(&role).unwrap_or(SessionRole::Direct), r.get(1)?))
         })
         .optional()
     })
@@ -162,7 +169,7 @@ pub fn add_event(store: &Store, id: u32, kind: &str, from: Option<State>, to: Op
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AssignmentEvent {
-    pub at: i64,
+    pub at_secs: u32,
     pub kind: String,
     pub from_state: Option<State>,
     pub to_state: Option<State>,
@@ -177,7 +184,7 @@ pub fn events(store: &Store, id: u32) -> Result<Vec<AssignmentEvent>, String> {
             let from: Option<String> = r.get(2)?;
             let to: Option<String> = r.get(3)?;
             Ok(AssignmentEvent {
-                at: r.get(0)?,
+                at_secs: secs(r.get(0)?),
                 kind: r.get(1)?,
                 from_state: from.as_deref().and_then(State::parse),
                 to_state: to.as_deref().and_then(State::parse),
@@ -189,6 +196,31 @@ pub fn events(store: &Store, id: u32) -> Result<Vec<AssignmentEvent>, String> {
     })
 }
 
+// ---- Project checks ----
+
+/// A project's checks, in order (`run_loop::gate::Check`, the loop's runner).
+pub fn checks(store: &Store, project: u32) -> Result<Vec<crate::run_loop::gate::Check>, String> {
+    store.with(|c| {
+        let mut st = c.prepare("SELECT name, command, timeout_secs FROM project_checks WHERE project_id = ?1 ORDER BY position, id")?;
+        st.query_map(params![project], |r| Ok(crate::run_loop::gate::Check { name: r.get(0)?, command: r.get(1)?, timeout_secs: r.get(2)? }))?.collect()
+    })
+}
+
+/// Replaces a project's checks.
+pub fn set_checks(store: &Store, project: u32, list: &[crate::run_loop::gate::Check]) -> Result<(), String> {
+    store.with(|c| {
+        let tx = c.unchecked_transaction()?;
+        tx.execute("DELETE FROM project_checks WHERE project_id = ?1", params![project])?;
+        for (i, k) in list.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO project_checks (project_id, position, name, command, timeout_secs) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![project, i as u32, k.name, k.command, k.timeout_secs],
+            )?;
+        }
+        tx.commit()
+    })
+}
+
 // ---- Summaries ----
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -197,7 +229,7 @@ pub struct SummaryRow {
     pub id: u32,
     pub headline: String,
     pub details: String,
-    pub at: i64,
+    pub at_secs: u32,
 }
 
 pub fn add_summary(store: &Store, session: u32, headline: &str, details: &str) -> Result<u32, String> {
@@ -213,14 +245,20 @@ pub fn add_summary(store: &Store, session: u32, headline: &str, details: &str) -
 pub fn summaries(store: &Store, session: u32) -> Result<Vec<SummaryRow>, String> {
     store.with(|c| {
         let mut st = c.prepare("SELECT id, headline, details, at FROM coordinator_summaries WHERE session_id = ?1 ORDER BY at, id")?;
-        st.query_map(params![session], |r| Ok(SummaryRow { id: r.get(0)?, headline: r.get(1)?, details: r.get(2)?, at: r.get(3)? }))?.collect()
+        st.query_map(params![session], |r| Ok(SummaryRow { id: r.get(0)?, headline: r.get(1)?, details: r.get(2)?, at_secs: secs(r.get(3)?) }))?.collect()
     })
 }
 
-/// When the coordinator's latest summary was written, for the Stop hook's "has it called finish_turn
-/// this turn" check.
-pub fn last_summary_at(store: &Store, session: u32) -> Result<Option<i64>, String> {
-    store.with(|c| c.query_row("SELECT MAX(at) FROM coordinator_summaries WHERE session_id = ?1", params![session], |r| r.get(0)))
+/// Whether the coordinator wrote a summary since its newest turn began.
+pub fn summarised_this_turn(store: &Store, session: u32) -> Result<bool, String> {
+    store.with(|c| {
+        c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM coordinator_summaries s WHERE s.session_id = ?1
+               AND s.at >= COALESCE((SELECT started_at FROM turns WHERE session_id = ?1 ORDER BY id DESC LIMIT 1), 0))",
+            params![session],
+            |r| r.get(0),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -246,10 +284,10 @@ mod tests {
     #[test]
     fn sessions_default_to_direct_and_take_a_role() {
         let s = store_with_sessions();
-        assert_eq!(role_of(&s, 1).unwrap(), Some((Role::Direct, None)));
-        set_role(&s, 1, Role::Coordinator, None).unwrap();
-        set_role(&s, 3, Role::Worker, Some(1)).unwrap();
-        assert_eq!(role_of(&s, 3).unwrap(), Some((Role::Worker, Some(1))));
+        assert_eq!(role_of(&s, 1).unwrap(), Some((SessionRole::Direct, None)));
+        set_role(&s, 1, SessionRole::Coordinator, None).unwrap();
+        set_role(&s, 3, SessionRole::Worker, Some(1)).unwrap();
+        assert_eq!(role_of(&s, 3).unwrap(), Some((SessionRole::Worker, Some(1))));
         assert_eq!(role_of(&s, 99).unwrap(), None);
     }
 
@@ -285,11 +323,11 @@ mod tests {
     #[test]
     fn summaries_are_kept_in_order() {
         let s = store_with_sessions();
-        assert_eq!(last_summary_at(&s, 1).unwrap(), None);
+        assert!(!summarised_this_turn(&s, 1).unwrap());
         add_summary(&s, 1, "- One", "Details").unwrap();
         add_summary(&s, 1, "- Two", "").unwrap();
         let all = summaries(&s, 1).unwrap();
         assert_eq!(all.iter().map(|x| x.headline.as_str()).collect::<Vec<_>>(), ["- One", "- Two"]);
-        assert!(last_summary_at(&s, 1).unwrap().is_some());
+        assert!(summarised_this_turn(&s, 1).unwrap(), "no turn yet: any summary counts");
     }
 }

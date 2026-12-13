@@ -316,6 +316,8 @@ fn start_step(m: &Arc<SessionManager>, run: &RunRow, phase: &PhaseRow, entry: &P
         bot_id: Some(bot.id),
         first_prompt: Some(prompt.to_owned()),
         loop_step: Some(step_launch(m, step_id, kind, &run.config.checks)?),
+        role: None,
+        coordinator_of: None,
     };
     match m.create(request) {
         Ok(s) if s.live => {

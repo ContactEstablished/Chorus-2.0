@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use chorus_core::agent::AgentKind;
-use chorus_core::instructions::{Carrier, RunInstructions, Skill, carrier, compose, parse_skill, text_hash};
+use chorus_core::instructions::{Carrier, RunInstructions, Skill, carrier, compose, parse_skill, text_hash, with_role};
 use chorus_core::scrub::{builtin_patterns, scrub_all};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
@@ -120,7 +120,14 @@ pub fn prepare(store: &Store, row: &SessionRow, state_dir: &Path, redact: &[Vec<
     }
     facts.bot = bot.as_ref().filter(|(_, s)| !s.instructions.trim().is_empty()).map(|(_, s)| s.name.clone());
     facts.skills = skills.iter().map(|s| s.name.clone()).collect();
-    let composed = compose(bot.as_ref().map(|(_, s)| s.instructions.as_str()), &notes, &skills);
+    // P19: a coordinator's or worker's standing instructions come first.
+    let role = crate::store::coordinator::role_of(store, row.id).ok().flatten().map(|(r, _)| r);
+    let role_text = match role {
+        Some(chorus_core::coordinator::SessionRole::Coordinator) => Some(chorus_core::coordinator::COORDINATOR_INSTRUCTIONS),
+        Some(chorus_core::coordinator::SessionRole::Worker) => Some(chorus_core::coordinator::WORKER_INSTRUCTIONS),
+        _ => None,
+    };
+    let composed = with_role(compose(bot.as_ref().map(|(_, s)| s.instructions.as_str()), &notes, &skills), role_text);
     let mut args = Vec::new();
     let mut note = None;
     let mut given_text: Option<String> = None;

@@ -3,6 +3,7 @@
 mod agents;
 mod app;
 mod attention;
+mod coordinator;
 mod council;
 mod events;
 mod export;
@@ -98,6 +99,8 @@ pub fn run() {
                     handoff::observe(&session);
                     // D135: automatic notices to MausBot (it only queues).
                     handoff::updates::observe(&session);
+                    // P19: a coordinator's agents ending a turn (it only queues).
+                    coordinator::workers::observe(&session);
                 }),
             );
             attention.bind(&manager);
@@ -176,6 +179,7 @@ pub fn run() {
             let roster = manager.clone();
             app.manage(manager);
             app.manage(fleet_registry::start(app.handle(), &roster));
+            coordinator::workers::start_watching(&roster);
             app::start_pulse(app.handle().clone());
             Ok(())
         })

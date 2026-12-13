@@ -8,7 +8,7 @@ use specta_typescript::Typescript;
 use std::path::Path;
 use tauri_specta::{Builder, collect_commands, collect_events};
 
-use crate::{agents, app, attention, council, export, fleet_registry, lock, narrator, prefs, projects, providers, routing, sessions, splash, vault};
+use crate::{agents, app, attention, coordinator, council, export, fleet_registry, lock, narrator, prefs, projects, providers, routing, sessions, splash, vault};
 use crate::{automations, bots, documents, instructions, notes, relay, run_loop};
 use crate::handoff;
 
@@ -189,6 +189,14 @@ pub fn builder() -> Builder<tauri::Wry> {
             council::council_turn,
             council::council_run_delete,
             council::council_findings_open,
+            // P19: coordinator first.
+            coordinator::commands::coordinator_board,
+            coordinator::commands::assignment_start,
+            coordinator::commands::assignment_start_all,
+            coordinator::commands::assignment_dismiss,
+            coordinator::commands::assignment_decide,
+            coordinator::commands::project_checks,
+            coordinator::commands::project_checks_set,
         ])
         .events(collect_events![
             app::BackendPulse,

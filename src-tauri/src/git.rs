@@ -136,6 +136,24 @@ pub fn is_clean(dir: &Path) -> Result<bool, String> {
     if r.ok { Ok(wt::is_clean(&r.stdout)) } else { Err(format!("git status: {}", complaint(&r.stderr))) }
 }
 
+/// P19: what a worktree changed, as `git status --porcelain` lines ("M src/a.ts", "?? new.ts"),
+/// plus the commits made on its branch since `base` when there is one.
+pub fn changes(dir: &Path, base: Option<&str>) -> Result<Vec<String>, String> {
+    let r = run(dir, &["status", "--porcelain=v1", "--untracked-files=all"], QUICK)?;
+    if !r.ok {
+        return Err(format!("git status: {}", complaint(&r.stderr)));
+    }
+    let mut out: Vec<String> = r.stdout.lines().filter(|l| !l.trim().is_empty()).map(|l| l.trim().to_owned()).take(200).collect();
+    if let Some(base) = base {
+        let range = format!("{base}..HEAD");
+        let log = run(dir, &["log", "--oneline", "--no-decorate", "-n", "50", &range], QUICK)?;
+        if log.ok {
+            out.extend(log.stdout.lines().filter(|l| !l.trim().is_empty()).map(|l| format!("commit {}", l.trim())));
+        }
+    }
+    Ok(out)
+}
+
 /// Deletes a branch only if it's merged (`-d`, never `-D`): for a worktree that was never used.
 pub fn delete_merged_branch(main_root: &Path, branch: &str) -> Result<(), String> {
     let r = run(main_root, &["branch", "-d", branch], QUICK)?;

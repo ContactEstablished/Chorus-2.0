@@ -289,6 +289,29 @@ pub fn check_note(title: &str, body: &str) -> Result<(String, String), String> {
     Ok((title.to_owned(), body))
 }
 
+/// P19: a coordinator's or worker's standing instructions, first, before the Bot's and the notes
+/// (they say what the session is for). With nothing else composed, they are the whole text.
+pub fn with_role(composed: Option<Composed>, role: Option<&str>) -> Option<Composed> {
+    let Some(role) = role.map(str::trim).filter(|r| !r.is_empty()) else { return composed };
+    let head = "# Instructions from Chorus
+
+The user set these up in Chorus for this session. They add to your usual instructions.
+";
+    let section = format!("
+## Your role in this Chorus session
+
+{role}
+");
+    Some(match composed {
+        Some(mut c) => {
+            let rest = c.text.strip_prefix(head).unwrap_or(&c.text).to_owned();
+            c.text = format!("{head}{section}{rest}");
+            c
+        }
+        None => Composed { text: format!("{head}{section}"), notes: Vec::new(), left_out: 0 },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,5 +406,19 @@ mod tests {
         assert!(check_note("ok", &"x".repeat(MAX_NOTE_BODY_BYTES + 1)).is_err());
         assert!(check_note("ok", "bell\u{7}").is_err());
         assert_eq!(check_note(" Title ", "a\r\nb\tc").unwrap(), ("Title".into(), "a\nb\tc".into()));
+    }
+
+    #[test]
+    fn a_role_comes_first_or_alone() {
+        assert!(with_role(None, None).is_none());
+        let alone = with_role(None, Some("Coordinate.")).unwrap();
+        assert!(alone.text.starts_with("# Instructions from Chorus") && alone.text.contains("## Your role in this Chorus session
+
+Coordinate."));
+        let both = with_role(compose(Some("Be brief."), &[], &[]), Some("Coordinate.")).unwrap();
+        let role_at = both.text.find("Coordinate.").unwrap();
+        let bot_at = both.text.find("Be brief.").unwrap();
+        assert!(role_at < bot_at, "{}", both.text);
+        assert_eq!(both.text.matches("# Instructions from Chorus").count(), 1);
     }
 }
