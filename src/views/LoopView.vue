@@ -380,11 +380,6 @@ async function answer(q: LoopQuestion): Promise<void> {
         </div>
       </fieldset>
 
-      <label class="inline">
-        <input v-model="editing.config.phoneStatusOnly" type="checkbox" />
-        Phone: tell me a question is waiting, without its text (Settings → Phone)
-      </label>
-
       <label v-if="flavor === 'dev'">
         Scripted steps (testing only)
         <input v-model="editing.config.script" class="mono" spellcheck="false" autocomplete="off" placeholder="a script file; empty runs real agents" />

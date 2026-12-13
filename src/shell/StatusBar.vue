@@ -1,16 +1,14 @@
 <script setup lang="ts">
 /**
- * The status bar: whether the back end is answering, the fleet in numbers, and which build and data
- * are live (LESSONS L15). The zoom shows when it isn't 100%; clicking it resets.
+ * The problem bar (P20): hidden unless something needs saying. The back end isn't answering, the zoom
+ * isn't 100% (click resets), or this is a dev build, whose version and data folder stay visible so it is
+ * never mistaken for the installed app (LESSONS L15). Counts live on Home; the version is in Settings.
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAppStore } from '../stores/app'
-import { useSessionsStore } from '../stores/sessions'
 import { usePrefsStore } from '../stores/prefs'
-import { counts } from './status'
 
 const app = useAppStore()
-const sessions = useSessionsStore()
 const prefs = usePrefsStore()
 
 // The back end pulses once a second; three missed pulses means it isn't answering.
@@ -33,22 +31,20 @@ onUnmounted(() => {
 })
 
 const alive = computed(() => app.pulse !== null && now.value - lastPulseAt.value < 3500)
-const c = computed(() => counts(sessions.list))
-const live = computed(() => sessions.list.filter((s) => s.live).length)
 const zoom = computed(() => Math.round((prefs.prefs.zoom ?? 1) * 100))
+const isDev = computed(() => app.info?.flavor === 'dev')
+const visible = computed(() => !alive.value || zoom.value !== 100 || isDev.value)
 </script>
 
 <template>
-  <footer class="statusbar">
-    <span class="item" :class="alive ? 'ok' : 'bad'" :title="alive ? 'The back end is answering' : 'No pulse from the back end for a few seconds'">
-      <span class="led" />{{ alive ? 'Connected' : app.error ? `Back end unavailable: ${app.error}` : 'Back end not answering' }}
+  <footer v-if="visible" class="statusbar">
+    <span v-if="!alive" class="item bad" title="No pulse from the back end for a few seconds">
+      <span class="led" />{{ app.error ? `Back end unavailable: ${app.error}` : 'Back end not answering' }}
     </span>
-    <span class="item">{{ c.total }} session{{ c.total === 1 ? '' : 's' }} · {{ live }} live</span>
-    <span v-if="c.needs" class="item needs">{{ c.needs }} need{{ c.needs === 1 ? 's' : '' }} you</span>
     <span class="spacer" />
     <button v-if="zoom !== 100" class="item zoom" title="Reset zoom (Ctrl 0)" @click="prefs.zoomBy(0)">{{ zoom }}%</button>
-    <template v-if="app.info">
-      <span class="item">{{ app.info.flavor === 'dev' ? 'dev ' : 'v' }}{{ app.info.version }}</span>
+    <template v-if="app.info && isDev">
+      <span class="item">dev {{ app.info.version }}</span>
       <code class="item path" :title="`${app.info.identifier}\n${app.info.dataDir}`">{{ app.info.dataDir }}</code>
     </template>
   </footer>
@@ -84,9 +80,6 @@ const zoom = computed(() => Math.round((prefs.prefs.zoom ?? 1) * 100))
 }
 .bad .led {
   background: var(--status-failed);
-}
-.needs {
-  color: var(--status-needs);
 }
 .spacer {
   flex: 1;

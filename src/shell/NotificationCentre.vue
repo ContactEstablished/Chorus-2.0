@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * The notification centre (P7): a bell with the unread count in the title bar, beside the window
+ * The notification centre (P7): a bell with a dot when something is unread (no number: Home has the one count), beside the window
  * buttons where it is always visible, and a panel of approvals, questions and failures, newest
  * first. A click opens the session and marks it read. In-app only (D15).
  */
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import type { Notification } from '../ipc'
 import { useNotificationsStore } from '../stores/notifications'
@@ -33,7 +33,6 @@ watch(open, async (isOpen) => {
   ;(panel?.querySelector<HTMLElement>('.panel .item') ?? panel?.querySelector<HTMLElement>('.panel button:not(:disabled)'))?.focus()
 })
 
-const badge = computed(() => (store.unread > 99 ? '99+' : String(store.unread)))
 const KIND_LABEL: Record<string, string> = { approval: 'Approval', input: 'Question', failed: 'Failed', branch: 'Branch', handoff: 'MausBot' }
 
 async function choose(n: Notification): Promise<void> {
@@ -98,7 +97,7 @@ onUnmounted(() => {
       @click="open = !open"
     >
       <Icon name="bell" :size="16" :stroke="1.5" />
-      <span v-if="store.unread" class="count">{{ badge }}</span>
+      <span v-if="store.unread" class="count" />
     </button>
     <section v-if="open" class="panel" role="dialog" aria-label="Notifications">
       <header class="head">
@@ -149,18 +148,12 @@ onUnmounted(() => {
 }
 .count {
   position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
-  background: var(--status-failed);
-  color: #fff;
-  font-size: 9.5px;
-  font-weight: 700;
-  line-height: 15px;
-  text-align: center;
+  top: 4px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .panel {
   position: absolute;
