@@ -71,6 +71,8 @@ const SIGN_IN: Record<AgentKind, string> = {
 }
 const SHORT_MODE: Record<Preset, string> = { solo: 'Solo', pair: 'Pair', workbench: 'Bench', swarm: 'Swarm' }
 const AGENT_ORDER: AgentKind[] = ['claude', 'codex', 'opencode', 'gemini', 'aider', 'grok', 'shell']
+// P20 (A8): agents whose real turns aren't verified yet (P14 on hold) sit under "More agents".
+const UNVERIFIED: AgentKind[] = ['gemini', 'aider']
 const AGENT_KEY = 'chorus.newSession.agent'
 
 function storedAgent(): AgentKind | null {
@@ -141,6 +143,8 @@ const agentChoices = computed<Choice<AgentKind>[]>(() =>
     return { value: k, label: a?.displayName ?? AGENT_LABELS[k], disabled: !!missing, title: missing ? (a?.detection?.problem ?? 'Not found') : (a?.detection?.problem ?? undefined) }
   }),
 )
+const mainChoices = computed(() => agentChoices.value.filter((c) => !UNVERIFIED.includes(c.value)))
+const moreChoices = computed(() => agentChoices.value.filter((c) => UNVERIFIED.includes(c.value)))
 watch(
   () => agents.list.length,
   () => {
@@ -456,12 +460,22 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
       <section class="field">
         <span class="label">Agent</span>
-        <ButtonGroup v-model="agent" :options="agentChoices" label="Agent" variant="tiles">
+        <ButtonGroup v-model="agent" :options="mainChoices" label="Agent" variant="tiles">
           <template #option="{ choice }">
             <span class="logo" :style="{ '--logo': `url(${LOGOS[choice.value]})` }" />
             <span class="agent-name">{{ choice.label }}</span>
           </template>
         </ButtonGroup>
+        <details class="more-agents" :open="UNVERIFIED.includes(agent)">
+          <summary>More agents (unverified)</summary>
+          <p class="hint">Chorus hasn't verified these agents' turns yet, so their state may be wrong.</p>
+          <ButtonGroup v-model="agent" :options="moreChoices" label="More agents" variant="tiles">
+            <template #option="{ choice }">
+              <span class="logo" :style="{ '--logo': `url(${LOGOS[choice.value]})` }" />
+              <span class="agent-name">{{ choice.label }}</span>
+            </template>
+          </ButtonGroup>
+        </details>
         <p v-if="agents.error" class="hint warn">{{ agents.error }}</p>
       </section>
 
@@ -1038,5 +1052,16 @@ em {
   .pair {
     grid-template-columns: 1fr;
   }
+}
+.more-agents {
+  margin-top: 8px;
+}
+.more-agents summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.more-agents[open] summary {
+  margin-bottom: 6px;
 }
 </style>
