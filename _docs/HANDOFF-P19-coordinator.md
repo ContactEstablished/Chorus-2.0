@@ -227,3 +227,23 @@ the simpler layout instead of being added to the clutter.
 - Running with the laptop shut (cloud). Chorus is local-first; use Claude's cloud Projects for that.
 - The loop (P15) is not a dependency. Its check runner is reused, nothing else.
 - Shared memory between sessions beyond Claude Code's own auto memory (Engram stays parked, D142).
+
+## 7. Target design (mockups, 2026-12-12)
+Six mockups drawn from this roadmap are in `_docs/design/mockups/` (`p19-01-board` to `p19-06-conversation`).
+They are the visual target for C2. **Default layout is `p19-05-side-panel`** (board on the left,
+conversation in a narrow column); the layout switches to `p19-06-conversation` (assignment strip on top)
+when the window is narrow. Changes to make when building from them:
+
+1. **Claude only in v1.** The mockups show Codex, Gemini and GPT models. Build the chips for Claude agents
+   with real model names; the chip layout stays agent-neutral for later.
+2. **Header counts must equal the cards.** Working, verifying, needs you and proposed are counted once each
+   and add up to the number of unfinished cards.
+3. **Approve shows the exact action** (command or file), never just "Allow writes to staging?".
+4. **Start all** appears only with two or more proposals.
+5. **No file path on a card.** Show "N files changed"; the list lives in Details.
+6. **Header also carries** token usage (C3) and the agents-at-once limit ("2 of 3 agents").
+7. **Overall bar** says how many assignments have no plan ("14 of 22 steps · 1 without a plan").
+8. **Add what the mockups lack:** the coordinator thinking state, the Details panel, and Direct beside
+   Coordinator on New session.
+9. **One summary per session:** coordinators use `finish_turn`; direct sessions keep the narrator;
+   workers get neither (A6).

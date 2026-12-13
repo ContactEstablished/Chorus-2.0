@@ -152,11 +152,11 @@ is where P19's board goes for a coordinator.
 | A1 | Merge Sessions into Home (list/cards/grid switch)? | Yes |
 | A2 | One "Library" for Bots, Automations, Notes and Documents? | Yes |
 | A3 | Take Loop off the rail while P15 is paused? | Yes, still in the palette |
-| A4 | Remove Telegram (Settings → Phone) now? | Yes. Remove the UI; the back-end code can stay switched off |
+| A4 | Remove Telegram (Settings → Phone) now? | **Yes** (Matthew, 2026-12-12). Remove the UI; the back-end code stays switched off |
 | A5 | Status bar only when something is wrong? | Yes |
-| A6 | Narrator: P19's coordinator writes a summary every turn, and the narrator writes one too (from OpenRouter, at a cost). Keep both? | Keep the narrator for direct sessions only; coordinators use their own summary. Revisit after C2 |
-| A7 | Fleet strip and splash off by default for new installs? | Yes (your current settings stay as they are) |
-| A8 | Hide unverified agents (Gemini, Aider) until P14 resumes? | Show them in New session under "More agents (unverified)", not with the main tiles |
+| A6 | Narrator: P19's coordinator writes a summary every turn, and the narrator writes one too (from OpenRouter, at a cost). Keep both? | **Keep the narrator** (Matthew). One summary per session: direct sessions use the narrator, coordinators use their own `finish_turn` summary, workers get none (their report goes to the coordinator). Revisit after C2 |
+| A7 | Fleet strip and splash | **Fleet strip: remove** (Matthew). **Splash: keep, on by default, and make it more animated** (Matthew loves it; a later polish task) |
+| A8 | Hide unverified agents (Gemini, Aider) until P14 resumes? | **Yes, hide for now** (Matthew). Under "More agents (unverified)" in New session; revisit later |
 
 ## 6. Order of work
 
@@ -169,3 +169,11 @@ is where P19's board goes for a coordinator.
 4. Then P19 C2 builds the board into the space step 2 leaves.
 
 Each step is checked in the real app before the next one, as usual.
+
+## 7. Target design and status (2026-12-12)
+All eight decisions (A1 to A8) are settled; see §5. The mockups in `_docs/design/mockups/` confirm the
+shape: a four-item rail plus Projects, no status bar, a dot on the bell, one status pill, Home with
+List/Cards/Grid and grouped sections. The coordinator-specific changes to the mockups are in
+`HANDOFF-P19-coordinator.md` §7. Later polish: a more animated splash (Matthew likes it, so it stays).
+
+Quick-win branch `feat/p20-calmer`, step 1 of §6: see git log for what has landed.
