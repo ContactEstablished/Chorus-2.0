@@ -5,6 +5,7 @@
  */
 import { onMounted, ref } from 'vue'
 import Icon from '../../components/Icon.vue'
+import ProjectChecks from './ProjectChecks.vue'
 import WorktreesPanel from './WorktreesPanel.vue'
 import { moveTo } from '../../shell/projectOrder'
 import { commands, type Project, type ProjectState } from '../../ipc'
@@ -110,6 +111,8 @@ async function nudge(p: Project, by: number): Promise<void> {
 }
 
 const STATE_LABELS: Record<ProjectState, string> = { active: 'In the rail', hidden: 'Hidden', archived: 'Archived' }
+// P19: the project whose checks are open.
+const checksFor = ref<{ id: number; name: string } | null>(null)
 </script>
 
 <template>
@@ -195,6 +198,7 @@ const STATE_LABELS: Record<ProjectState, string> = { active: 'In the rail', hidd
             <button class="quiet icon" title="Move up" aria-label="Move up" :disabled="i === 0" @click="nudge(p, -1)"><Icon name="chevronDown" :size="15" style="transform: rotate(180deg)" /></button>
             <button class="quiet icon" title="Move down" aria-label="Move down" :disabled="i === projects.list.length - 1" @click="nudge(p, 1)"><Icon name="chevronDown" :size="15" /></button>
             <button class="quiet" @click="edit(p)">Edit</button>
+            <button class="quiet" title="Commands a coordinator runs to verify an agent's work" @click="checksFor = { id: p.id, name: p.name }">Checks</button>
             <button v-if="p.state === 'active'" class="quiet" title="Take it out of the rail; its sessions still show" @click="setState(p, 'hidden')">Hide</button>
             <button v-else class="quiet" @click="setState(p, 'active')">{{ p.state === 'archived' ? 'Restore' : 'Show' }}</button>
             <button v-if="p.state !== 'archived'" class="quiet" title="Finished with: out of the rail and the Overview's chips" @click="setState(p, 'archived')">Archive</button>
@@ -203,6 +207,7 @@ const STATE_LABELS: Record<ProjectState, string> = { active: 'In the rail', hidd
         </div>
       </li>
     </ul>
+    <ProjectChecks v-if="checksFor" :project-id="checksFor.id" :name="checksFor.name" @close="checksFor = null" />
     <WorktreesPanel />
   </div>
 </template>

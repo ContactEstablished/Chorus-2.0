@@ -18,6 +18,7 @@ import SessionStrip from './SessionStrip.vue'
 import SessionFacts from './SessionFacts.vue'
 import PromptHistory from './PromptHistory.vue'
 import FriendlyTimeline from './FriendlyTimeline.vue'
+import CoordinatorPanel from './CoordinatorPanel.vue'
 import { commands, type Attention, type SessionSummary, type WorktreeClose } from '../../ipc'
 import { terminalFor } from '../../components/terminals'
 import { useSessionsStore } from '../../stores/sessions'
@@ -301,6 +302,7 @@ async function send(bytes: string): Promise<void> {
       <button class="quiet" @click="confirmingClose = false">Keep</button>
     </div>
     <p v-if="s.note" class="warn run-note">{{ s.note }}</p>
+    <CoordinatorPanel v-if="s.agent === 'claude'" :session="s" />
 
     <div class="body" :class="{ 'details-hidden': !layout.detailsOpen }">
       <FriendlyTimeline v-if="mode === 'friendly'" ref="timeline" :session="s" @raw="mode = 'raw'" />

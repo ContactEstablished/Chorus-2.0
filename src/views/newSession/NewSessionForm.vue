@@ -85,6 +85,9 @@ function storedAgent(): AgentKind | null {
 }
 
 const agent = ref<AgentKind>(storedAgent() ?? 'claude')
+// P19: a coordinator plans and delegates to agents it starts (Claude Code only, one session).
+const coordinate = ref(false)
+const canCoordinate = computed(() => agent.value === 'claude' && preset.value !== 'swarm')
 const preset = ref<Preset>('solo')
 const swarmCount = ref(3)
 const check = ref<FolderCheck | null>(null)
@@ -427,6 +430,7 @@ function submit(): void {
     workspace: preset.value === 'swarm' ? 'new-worktree' : workspace.value === 'existing' ? { 'existing-worktree': retainedId.value! } : workspace.value,
     routing: routingApplies.value ? routing.value : null,
     botId: botId.value,
+    role: coordinate.value && canCoordinate.value ? 'coordinator' : null,
   }
   emit('launch', { preset: preset.value, session, count: preset.value === 'swarm' ? swarmCount.value : null })
 }
@@ -477,6 +481,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           </ButtonGroup>
         </details>
         <p v-if="agents.error" class="hint warn">{{ agents.error }}</p>
+      </section>
+
+      <section v-if="canCoordinate" class="field">
+        <label class="check coordinate">
+          <input v-model="coordinate" type="checkbox" />
+          <span><strong>Coordinator</strong>: it plans the work and hands it to agents it starts, each in its own worktree, then checks what they did. It never edits files itself. You start each agent it proposes.</span>
+        </label>
       </section>
 
       <section class="field">
@@ -1063,5 +1074,16 @@ em {
 }
 .more-agents[open] summary {
   margin-bottom: 6px;
+}
+.check.coordinate {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.check.coordinate input {
+  margin-top: 3px;
 }
 </style>

@@ -21,11 +21,13 @@ import {
   type CouncilTurnDetail,
   type CouncilTurnView,
 } from '../ipc'
+import { useNoticesStore } from '../stores/notices'
 import { useProjectsStore } from '../stores/projects'
 import { useViewStore } from '../stores/view'
 
 const view = useViewStore()
 const projects = useProjectsStore()
+const notices = useNoticesStore()
 
 const projectId = ref<number | null>(null)
 const docket = ref<CouncilDocket | null>(null)
@@ -199,6 +201,18 @@ async function remove(id: number): Promise<void> {
     else void loadDocket()
   } catch (e) {
     error.value = String(e)
+  }
+}
+
+/** The findings as Markdown, to paste somewhere else. */
+async function copyFindings(): Promise<void> {
+  const text = run.value?.findingsText
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    notices.success('Findings copied.')
+  } catch (e) {
+    notices.error('Could not copy the findings.', e)
   }
 }
 
@@ -496,7 +510,10 @@ function outcomeLabel(t: CouncilTurnView): string {
       </div>
 
       <div v-if="run.findingsText || run.findingsProblem" class="panel">
-        <h3>Findings</h3>
+        <div class="panel-head">
+          <h3>Findings</h3>
+          <button v-if="run.findingsText" type="button" title="Copy the findings as Markdown" @click="copyFindings">Copy findings</button>
+        </div>
         <p v-if="run.findingsPath" class="muted small">Written to <span class="mono">{{ run.findingsPath }}</span></p>
         <p v-if="run.findingsProblem" class="hint warn">{{ run.findingsProblem }}</p>
         <pre v-if="run.findingsText" class="findings">{{ run.findingsText }}</pre>
@@ -612,6 +629,15 @@ p {
   font-family: var(--font-mono);
   font-size: 12px;
   word-break: break-all;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.panel-head h3 {
+  margin: 0;
 }
 .choice {
   display: grid;

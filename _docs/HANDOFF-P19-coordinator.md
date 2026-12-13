@@ -171,6 +171,14 @@ Each phase is done when its exit criteria are **seen working in the real app**.
    progress bar has something to show.
 
 ### C1 — Assignments in the back end
+**Status 2026-12-12: built on `feat/p19-c1`, not yet seen working in the real app.** Back end complete
+(migration 0036, `chorus_core::coordinator`, `src-tauri/src/coordinator/`), plus three small front-end
+pieces so it can be tried: a Coordinator option in New session (Claude Code), a plain assignments panel
+in a coordinator's session (C2 replaces it with the board), and Settings → Projects → Checks. Changes
+from the plan below: checks are per project and set only by the user (`project_checks`, D145); rework
+to a running agent is queued for its next pause, otherwise a new agent starts in a new worktree; a
+report reaches a stopped coordinator as a summary row instead (fail visible).
+
 - Migration: `sessions.role` (`direct`/`coordinator`/`worker`), `sessions.coordinator_id`;
   `assignments` (summary, brief, state, attempt, worker session); `assignment_events` (every state
   change, report and verdict, for the board and history).
