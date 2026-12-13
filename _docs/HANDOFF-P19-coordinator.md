@@ -158,7 +158,9 @@ Each phase is done when its exit criteria are **seen working in the real app**.
 1. **Engram removal**: done 2026-12-12 (0.2.1 built; `engram disable` run on 12 folders). Install 0.2.1.
 2. **Built-in memory**: T1, T2 and T4 passed (L90). T5 (two sessions at once) is low risk. T6 (memory
    switched off is shown) moves to C4.
-3. **Spike** on a dev build, with throwaway tools, written up in `_docs/spikes/`. It checks that
+3. **Spike: done 2026-12-12, passed** ([spikes/P19.md](spikes/P19.md)). Run headless against a
+   throwaway MCP server rather than a dev build. Findings that change C1 are in its "What C1 takes" list.
+   Original plan: It checks that
    Claude Code 2.1.330 as a coordinator:
    - turns a three-part brief into three `propose` calls instead of doing the work;
    - acts on a report delivered as a queued message: reviews it, calls `run_checks`, and accepts or

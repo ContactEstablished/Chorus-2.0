@@ -17,7 +17,8 @@ and written up in `S<n>.md`; raw evidence stays in `_verify/`, which is never co
 
 Later phases' spikes: [P15.md](P15.md) (unattended permissions, allowances, agent tools on a loopback
 MCP endpoint, Telegram); [P18.md](P18.md) (starting OpenMausBot in a folder, its MCP client, a bot's
-own hand-off entry).
+own hand-off entry); [P19.md](P19.md) (Claude Code as a coordinator: delegating, verifying, the
+end-of-turn summary and its Stop hook, the attempt limit, worker checklists).
 
 ## Toolchain (verified 2026-10-18)
 
