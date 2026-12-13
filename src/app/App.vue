@@ -8,6 +8,7 @@ import Rail from '../shell/Rail.vue'
 import ProjectDialog from '../shell/ProjectDialog.vue'
 import TitleBar from '../shell/TitleBar.vue'
 import StatusBar from '../shell/StatusBar.vue'
+import SectionTabs from '../shell/SectionTabs.vue'
 import Notices from '../shell/Notices.vue'
 import { useAppStore } from '../stores/app'
 import { useSessionsStore } from '../stores/sessions'
@@ -131,6 +132,7 @@ watch(
     />
     <div class="main">
       <TitleBar @palette="view.palette = 'all'" />
+      <SectionTabs />
       <main class="view scroll">
         <SettingsView v-if="view.name === 'settings'" />
         <SessionView v-else-if="view.name === 'session' && view.sessionId !== null" :session-id="view.sessionId" />

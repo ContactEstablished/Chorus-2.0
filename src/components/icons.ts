@@ -1,6 +1,8 @@
 /** Line icons on a 24-unit grid (Icon.vue). Drawn here, not from a package. */
 export const PATHS = {
   overview: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  home: 'M4 11l8-7 8 7M6 9.5V20h4.5v-5.5h3V20H18V9.5',
+  library: 'M5 4v16M9.5 4v16M14 5.2l4.6 14.4',
   sessions: 'M4 6h16M4 12h16M4 18h10',
   bots: 'M5 9h14v10H5zM12 5v4M9 13.5v1M15 13.5v1M2.5 13v3M21.5 13v3',
   automations: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M12 7.5V12l3 2',

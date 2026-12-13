@@ -22,8 +22,10 @@ describe('the Settings sections', () => {
       { key: 'mausbot', label: 'MausBot', icon: 'agents' },
       { key: 'keys', label: 'Keys and lock', icon: 'key' },
       { key: 'agents', label: 'Agents', icon: 'agents' },
+      // P20: About holds the version and data folder the status bar used to show.
+      { key: 'about', label: 'About', icon: 'info' },
     ])
-    expect(SECTIONS).toHaveLength(9)
+    expect(SECTIONS).toHaveLength(10)
   })
 
   it('uses icons that are drawn', () => {
@@ -50,6 +52,7 @@ describe('SettingsView.vue', () => {
       ['NarratorSettings', 'narrator'],
       ['MausBotSettings', 'mausbot'],
       ['KeysPanel', 'keys'],
+      ['AboutSettings', 'about'],
     ] as const)
       expect(settingsView).toMatch(new RegExp(`<${component} v-(else-)?if="view\\.settingsSection === '${key}'" />`))
     // Agents is the last branch, so it takes whatever is left.

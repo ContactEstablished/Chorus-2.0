@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * The rail (DESIGN.md "Rail"): the mark and wordmark, New project and New session at the top, then
+ * The rail (DESIGN.md "Rail", P20): the mark and wordmark, New session at the top, then
  * the destinations and the projects. A project's menu (right-click, or its ⋯) edits, hides, moves
  * and deletes it; dragging a project reorders them. The user can collapse it to icons; narrow
  * windows start collapsed.
  */
-import { computed, nextTick, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import ChorusMark from '../components/ChorusMark.vue'
 import Icon from '../components/Icon.vue'
 import type { IconName } from '../components/icons'
@@ -25,16 +25,18 @@ const layout = useLayoutStore()
 const sessions = useSessionsStore()
 const projects = useProjectsStore()
 
+// P20: four destinations. Home is Overview, Sessions and Grid (SectionTabs switches between them);
+// Library is Bots, Automations, Notes and Documents. Loop is in the palette while P15 is paused.
 const NAV: { name: ViewName; label: string; icon: IconName }[] = [
-  { name: 'overview', label: 'Overview', icon: 'overview' },
-  { name: 'sessions', label: 'Sessions', icon: 'sessions' },
-  { name: 'bots', label: 'Bots', icon: 'bots' },
-  { name: 'automations', label: 'Automations', icon: 'automations' },
+  { name: 'overview', label: 'Home', icon: 'home' },
+  { name: 'bots', label: 'Library', icon: 'library' },
   { name: 'council', label: 'Council', icon: 'council' },
-  { name: 'documents', label: 'Documents', icon: 'documents' },
-  { name: 'notes', label: 'Notes', icon: 'notes' },
   { name: 'settings', label: 'Settings', icon: 'settings' },
 ]
+const HOME_VIEWS: ViewName[] = ['overview', 'sessions', 'grid', 'session']
+const LIBRARY_VIEWS: ViewName[] = ['bots', 'automations', 'notes', 'documents']
+// Library opens on the tab last used.
+let lastLibrary: ViewName = 'bots'
 
 const needs = computed(() => counts(sessions.list).needs)
 
@@ -52,15 +54,22 @@ const perProject = computed(() => {
 })
 
 function isOn(name: ViewName): boolean {
-  if (name === 'sessions') return view.name === 'sessions' || view.name === 'session'
-  if (name === 'overview') return view.name === 'overview' && view.projectFilter === null
+  if (name === 'overview') return HOME_VIEWS.includes(view.name) && view.projectFilter === null
+  if (name === 'bots') return LIBRARY_VIEWS.includes(view.name)
   return view.name === name
 }
 
 function go(name: ViewName): void {
   if (name === 'overview') view.openOverview()
+  else if (name === 'bots') view.go(lastLibrary)
   else view.go(name)
 }
+watch(
+  () => view.name,
+  (n) => {
+    if (LIBRARY_VIEWS.includes(n)) lastLibrary = n
+  },
+)
 
 // Hidden projects stay out of the rail until asked for, so there is a way back to them.
 const showHidden = ref(false)
@@ -184,10 +193,6 @@ function onMenuKey(e: KeyboardEvent): void {
     </div>
 
     <div class="actions">
-      <button class="new quiet-outline" title="New project" aria-label="New project" @click="emit('newProject')">
-        <Icon name="plus" :size="16" />
-        <span class="label">New project</span>
-      </button>
       <button class="new primary-outline" title="New session" aria-label="New session" @click="view.newSessionOpen = true">
         <Icon name="plus" :size="16" />
         <span class="label">New session</span>
@@ -206,6 +211,7 @@ function onMenuKey(e: KeyboardEvent): void {
 
     <div class="projects-head">
       <span class="label">Projects</span>
+      <button class="head-add quiet" title="New project" aria-label="New project" @click="emit('newProject')"><Icon name="plus" :size="14" /></button>
     </div>
     <ul class="projects scroll">
       <li
@@ -284,6 +290,8 @@ function onMenuKey(e: KeyboardEvent): void {
 </template>
 
 <style scoped>
+.head-add { margin-left: auto; padding: 3px; display: grid; place-items: center; color: var(--text-muted); }
+.head-add:hover { color: var(--accent); }
 .rail {
   width: var(--rail-w);
   flex: none;

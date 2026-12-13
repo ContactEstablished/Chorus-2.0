@@ -87,8 +87,8 @@ const layoutItem = computed<PaletteItem>(() => {
 })
 
 const placeItems = computed<PaletteItem[]>(() => [
-  { id: 'go-overview', group: 'Go to', label: 'Overview', run: () => view.openOverview() },
-  { id: 'go-sessions', group: 'Go to', label: 'Sessions', run: () => view.go('sessions') },
+  { id: 'go-overview', group: 'Go to', label: 'Home', keywords: 'overview cards', run: () => view.openOverview() },
+  { id: 'go-sessions', group: 'Go to', label: 'Home: list', keywords: 'sessions', run: () => view.go('sessions') },
   { id: 'go-loop', group: 'Go to', label: 'Loop', keywords: 'checks repeat paused', run: () => view.go('loop') },
   layoutItem.value,
   { id: 'go-appearance', group: 'Go to', label: 'Settings: Appearance', keywords: 'theme zoom', run: () => view.openSettings('appearance') },

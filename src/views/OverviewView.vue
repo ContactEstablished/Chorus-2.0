@@ -103,7 +103,7 @@ function groupTone(key: string): string {
   <section class="overview">
     <header class="head">
       <div>
-        <h1>{{ chosenProject ? chosenProject.name : 'Overview' }}</h1>
+        <h1>{{ chosenProject ? chosenProject.name : 'Home' }}</h1>
         <p class="headline">{{ headline(c) }}</p>
       </div>
       <div class="pills" role="radiogroup" aria-label="Show sessions">

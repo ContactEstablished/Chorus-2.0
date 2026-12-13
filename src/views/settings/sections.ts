@@ -12,4 +12,5 @@ export const SECTIONS: { key: SettingsSection; label: string; icon: IconName }[]
   { key: 'mausbot', label: 'MausBot', icon: 'agents' },
   { key: 'keys', label: 'Keys and lock', icon: 'key' },
   { key: 'agents', label: 'Agents', icon: 'agents' },
+  { key: 'about', label: 'About', icon: 'info' },
 ]

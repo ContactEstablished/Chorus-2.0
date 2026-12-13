@@ -10,6 +10,7 @@ import MausBotSettings from './settings/MausBotSettings.vue'
 import RoutingSettings from './settings/RoutingSettings.vue'
 import ProvidersPanel from '../raw/ProvidersPanel.vue'
 import KeysPanel from '../raw/KeysPanel.vue'
+import AboutSettings from './settings/AboutSettings.vue'
 import { SECTIONS } from './settings/sections'
 import { useViewStore } from '../stores/view'
 
@@ -41,6 +42,7 @@ const view = useViewStore()
         <CouncilSettings v-else-if="view.settingsSection === 'council'" />
         <MausBotSettings v-else-if="view.settingsSection === 'mausbot'" />
         <KeysPanel v-else-if="view.settingsSection === 'keys'" />
+        <AboutSettings v-else-if="view.settingsSection === 'about'" />
         <AgentsSettings v-else />
       </div>
     </div>
