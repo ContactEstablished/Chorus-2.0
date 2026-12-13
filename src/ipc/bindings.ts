@@ -309,6 +309,7 @@ export const commands = {
 	assignmentDecide: (sessionId: number, assignmentId: number, decision: Decision) => typedError<Board, string>(__TAURI_INVOKE("assignment_decide", { sessionId, assignmentId, decision })),
 	projectChecks: (projectId: number) => typedError<Check[], string>(__TAURI_INVOKE("project_checks", { projectId })),
 	projectChecksSet: (projectId: number, checks: Check[]) => typedError<Check[], string>(__TAURI_INVOKE("project_checks_set", { projectId, checks })),
+	sessionSubagents: (sessionId: number) => typedError<SubagentView[], string>(__TAURI_INVOKE("session_subagents", { sessionId })),
 };
 
 /** Events */
@@ -2228,6 +2229,12 @@ export type Schedule =
 /**  On `days` (0 is Monday … 6 is Sunday) at `hour:minute` local time. */
 { kind: "weekdays"; days: number[]; hour: number; minute: number };
 
+/**  One part of a report under its own heading. */
+export type Section = {
+	title: string,
+	body: string,
+};
+
 export type SessionAction = { kind: "prompt"; text: string; source: PromptSource } | { kind: "answer"; ask_id: number; answers: string[] } | { kind: "approval"; ask_id: number; decision: ApprovalDecision; message: string | null } | { kind: "release"; ask_id: number };
 
 export type SessionBot = {
@@ -2382,6 +2389,13 @@ export type SessionUsage = {
 	source: string | null,
 };
 
+/**  A report shaped for reading: a headline, the opening text, then each headed part. */
+export type Shaped = {
+	headline: string,
+	opening: string,
+	sections: Section[],
+};
+
 export type SharingSession = {
 	id: number,
 	name: string,
@@ -2496,6 +2510,30 @@ export type Stop = {
 	/**  What to tell Matthew: the failing check and its last error, or why the step failed. */
 	detail: string,
 };
+
+export type SubagentRow = {
+	id: number,
+	sessionId: number,
+	turnId: number | null,
+	agentId: string | null,
+	description: string,
+	brief: string,
+	agentType: string | null,
+	model: string | null,
+	background: boolean,
+	/**  "working", "reported", "failed" or "stopped" (its run ended first). */
+	state: string,
+	report: string | null,
+	startedAtSecs: number,
+	endedAtSecs: number | null,
+};
+
+export type SubagentView = {
+	/**  The report as headline, opening and sections; None until there is one. */
+	shaped: Shaped | null,
+	/**  What a working agent last did, such as "Reading WebQuotes.cs". */
+	doing: string | null,
+} & SubagentRow;
 
 export type Suggestion = {
 	kind: string,

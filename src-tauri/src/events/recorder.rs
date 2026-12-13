@@ -253,6 +253,7 @@ impl Recorder {
             }
             self.apply_detail(store, event);
         }
+        self.track_subagent(store, raw, now_ms);
         self.log_activity(store, before, now_ms);
         if let Some(plan) = chorus_core::progress::claude_plan(raw, &self.plan) {
             self.progress_sequence += 1;
@@ -272,7 +273,15 @@ impl Recorder {
                         // Shared delivery already persisted this prompt; consume its echo once.
                         match crate::store::delivery::observe(store, self.run_id, &text, now_ms) {
                             Ok(Some(id)) => Some(id),
-                            Ok(None) => history::insert_prompt(store, self.session_id, Some(self.run_id), self.prompt_source, &text).ok(),
+                            Ok(None) => {
+                                // A sub-agent's hand-back is its report, not the user's words: it
+                                // counts only when this session launched an agent with that id.
+                                let handback = chorus_core::subagents::handback(&text).is_some_and(|h| {
+                                    crate::store::subagents::handed_back(store, self.session_id, &h.agent_id, &h.report, now_ms).unwrap_or(false)
+                                });
+                                let source = if handback { "subagent" } else { self.prompt_source };
+                                history::insert_prompt(store, self.session_id, Some(self.run_id), source, &text).ok()
+                            }
                             Err(_) => None,
                         }
                     });
@@ -393,7 +402,27 @@ impl Recorder {
         for change in self.tracker.run_ended() {
             self.apply_change(store, change, now);
         }
+        let _ = crate::store::subagents::run_ended(store, self.run_id, now);
         self.log_activity(store, before, now);
+    }
+
+    /// Claude Code's Agent tool (P19 S1): a launch, what its PostToolUse adds, or its failure.
+    fn track_subagent(&self, store: &Store, raw: &Value, now_ms: i64) {
+        use chorus_core::subagents as sub;
+        if let Some((_, mut l)) = sub::launch(raw) {
+            l.description = self.clean(&l.description);
+            l.brief = self.clean(&l.brief);
+            l.result = l.result.map(|r| self.clean(&r));
+            let turn = self.turn_for(raw.get("prompt_id").and_then(Value::as_str));
+            if let Err(e) = crate::store::subagents::launched(store, self.session_id, self.run_id, turn, &l, now_ms) {
+                eprintln!("chorus: recording a sub-agent: {e}");
+            }
+        } else if raw.get("hook_event_name").and_then(Value::as_str) == Some("PostToolUseFailure")
+            && raw.get("tool_name").and_then(Value::as_str).is_some_and(sub::is_agent_tool)
+            && let Some(id) = raw.get("tool_use_id").and_then(Value::as_str)
+        {
+            let _ = crate::store::subagents::failed(store, self.session_id, id, now_ms);
+        }
     }
 }
 
@@ -435,6 +464,34 @@ mod tests {
         let turns = history::recent_turns(&store, 1, 5).unwrap();
         let plan = turns[0].progress.iter().rev().find_map(|p| match &p.content { chorus_core::progress::Progress::Plan { steps } => Some(steps.clone()), _ => None }).unwrap();
         assert_eq!(plan.iter().map(|s| (s.text.as_str(), s.status.as_str())).collect::<Vec<_>>(), [("Read", "completed"), ("Build", "in-progress")]);
+    }
+
+    #[test]
+    fn a_hand_back_counts_only_for_an_agent_this_session_launched() {
+        let store = Store::in_memory();
+        store.with(|c| c.execute_batch("INSERT INTO sessions(id,name,agent,cwd,state,cols,rows,created_at) VALUES(1,'test','claude','scratch','running',100,30,0); INSERT INTO runs(id,session_id,program,args,started_at) VALUES(1,1,'test','[]',0);")).unwrap();
+        let mut r = Recorder::new(1, 1, "hook", Arc::new(vec![b"secret-xyz-123".to_vec()]), Arc::new(vec![]));
+        let feed = |r: &mut Recorder, v: Value, t: i64| r.record(&store, "test", &v, &from_claude_hook(&v), t);
+        let input = json!({"description":"Task A","prompt":"Review with secret-xyz-123","subagent_type":"general-purpose","run_in_background":true});
+        feed(&mut r, json!({"hook_event_name":"UserPromptSubmit","prompt_id":"p","prompt":"go"}), 1_000);
+        feed(&mut r, json!({"hook_event_name":"PreToolUse","prompt_id":"p","tool_name":"Agent","tool_use_id":"t1","tool_input":input}), 2_000);
+        feed(&mut r, json!({"hook_event_name":"PostToolUse","prompt_id":"p","tool_name":"Agent","tool_use_id":"t1","tool_input":input,
+            "tool_response":{"isAsync":true,"status":"async_launched","agentId":"abcdef123456"}}), 3_000);
+        feed(&mut r, json!({"hook_event_name":"Stop","prompt_id":"p"}), 4_000);
+        let envelope = |id: &str| format!("<agent-message from=\"{id}\">
+[Subagent hand-back] Frame. The report follows:
+
+  All done.
+</agent-message>");
+        feed(&mut r, json!({"hook_event_name":"UserPromptSubmit","prompt_id":"q","prompt":envelope("zzzzzz999999")}), 5_000);
+        feed(&mut r, json!({"hook_event_name":"Stop","prompt_id":"q"}), 6_000);
+        feed(&mut r, json!({"hook_event_name":"UserPromptSubmit","prompt_id":"h","prompt":envelope("abcdef123456")}), 7_000);
+        let sources: Vec<String> = store.with(|c| c.prepare("SELECT source FROM prompts ORDER BY id")?.query_map([], |x| x.get(0))?.collect()).unwrap();
+        assert_eq!(sources, ["hook", "hook", "subagent"]);
+        let rows = crate::store::subagents::list(&store, 1).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].state.as_str(), rows[0].report.as_deref(), rows[0].background), ("reported", Some("All done."), true));
+        assert!(!rows[0].brief.contains("secret-xyz-123"), "the brief is scrubbed");
     }
 
     #[test]

@@ -12,6 +12,7 @@ use crate::sessions::SessionManager;
 use crate::store::coordinator::{self as db, AssignmentRow};
 
 pub mod commands;
+pub mod subagents;
 pub mod workers;
 
 /// Whether a session is a coordinator, so it is served these tools.

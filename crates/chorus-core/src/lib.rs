@@ -10,6 +10,7 @@ pub mod narrator;
 pub mod actions;
 pub mod composer;
 pub mod coordinator;
+pub mod subagents;
 pub mod council;
 pub mod replies;
 pub mod agent;

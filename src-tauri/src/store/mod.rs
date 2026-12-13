@@ -24,6 +24,7 @@ pub mod providers;
 pub mod routing;
 pub mod sessions;
 pub mod step_runs;
+pub mod subagents;
 pub mod settings;
 pub mod tags;
 pub mod usage;
@@ -74,6 +75,7 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
     ("0035_remove_project_engram.sql", include_str!("../../migrations/0035_remove_project_engram.sql")),
     ("0036_coordinator.sql", include_str!("../../migrations/0036_coordinator.sql")),
     ("0037_project_checks.sql", include_str!("../../migrations/0037_project_checks.sql")),
+    ("0038_subagents.sql", include_str!("../../migrations/0038_subagents.sql")),
 ];
 
 pub struct Store {

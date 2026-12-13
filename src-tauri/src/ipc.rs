@@ -197,6 +197,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             coordinator::commands::assignment_decide,
             coordinator::commands::project_checks,
             coordinator::commands::project_checks_set,
+            coordinator::subagents::session_subagents,
         ])
         .events(collect_events![
             app::BackendPulse,
