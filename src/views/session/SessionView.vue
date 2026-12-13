@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * One session (glacier-session-raw.png): the strip, a header with its status and controls, the
- * live Raw terminal, and a panel with what it's waiting for, its prompts and its facts. Friendly
- * mode is P6; Raw is the agent's own terminal.
+ * One session (glacier-session-raw.png): the strip, a header with its one status pill (P20: the rest of
+ * the controls are in its ⋯ menu), Friendly or the live Raw terminal, and a details panel (hidden by
+ * default) with its address, prompts and facts. Friendly mode is P6; Raw is the agent's own terminal.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import Icon from '../../components/Icon.vue'
 import { AGENT_LOGOS } from '../../components/agentLogos'
 import { compactPath } from '../../shell/compactPath'
@@ -67,7 +67,7 @@ watch(s, (now) => {
   if (!now) view.forgetSession(props.sessionId)
 })
 
-/** DESIGN.md's readiness panel, worded for P4: answers go through the terminal until P6. */
+/** What the status means, shown as the pill's tooltip (P20: no separate box repeating the status). */
 const READINESS: Record<Attention, { title: string; text: string }> = {
   approval: { title: 'Waiting on you.', text: 'Review the request in Friendly. If its reply channel is unavailable, approve or deny in Raw.' },
   input: { title: 'Waiting on you.', text: 'Answer the active question card in Friendly, or use Raw when no reply channel is available.' },
@@ -102,6 +102,29 @@ async function saveName(): Promise<void> {
 }
 async function saveNote(): Promise<void> {
   if (s.value && noteDraft.value !== null && (await sessions.setDescription(s.value.id, noteDraft.value.trim() || null))) noteDraft.value = null
+}
+
+// The ⋯ menu: note, folder, export, lock and restart (P20). Close stays in the header.
+const menuOpen = ref(false)
+const menuEl = ref<HTMLElement | null>(null)
+function onOutside(e: PointerEvent): void {
+  if (!menuEl.value?.contains(e.target as Node)) menuOpen.value = false
+}
+watch(menuOpen, (open) => {
+  if (open) window.addEventListener('pointerdown', onOutside, true)
+  else {
+    window.removeEventListener('pointerdown', onOutside, true)
+    askingPin.value = false
+  }
+})
+onUnmounted(() => window.removeEventListener('pointerdown', onOutside, true))
+function editNote(): void {
+  menuOpen.value = false
+  noteDraft.value = s.value?.description ?? ''
+}
+function menuFolder(): void {
+  menuOpen.value = false
+  void openFolder()
 }
 
 // Controls.
@@ -215,22 +238,37 @@ async function send(bytes: string): Promise<void> {
           <button class="primary" type="submit">Save</button>
           <button type="button" class="quiet" @click="nameDraft = null">Cancel</button>
         </form>
-        <h1 v-else class="name" title="Click to rename" @click="nameDraft = s.name">{{ s.name }}</h1>
-        <p class="where">
-          <button class="folder-link quiet" :disabled="openingFolder" :title="`Open folder in File Explorer: ${s.cwd}`" aria-label="Open session folder in File Explorer" @click="openFolder"><Icon name="folder" :size="15" /></button>
+        <div v-else class="name-row">
+          <h1 class="name" title="Click to rename" @click="nameDraft = s.name">{{ s.name }}</h1>
           <span v-if="project" class="project-tag" :style="{ '--tag': project.colour }">{{ project.name }}</span>
-          <code :title="s.cwd">{{ compactPath(shortPath(s.cwd, app.info?.homeDir ?? null)) }}</code>
-          <span v-if="s.providerName || s.options.model" class="mono">{{ s.providerName }}<template v-if="s.providerName && s.options.model"> / </template>{{ s.options.model }}</span>
-          <AddressChip v-if="s.agent === 'claude'" :session-id="s.id" />
-        </p>
+        </div>
       </div>
-      <span class="pill" :class="`st-${s.attention}`">
-        <span class="dot" :class="{ pulse: s.attention === 'working' && !s.noSignal }" />{{ ATTENTION[s.attention].label }}
+      <span class="pill" :class="`st-${s.attention}`" :title="readiness ? `${readiness.title} ${readiness.text}` : undefined">
+        <span class="dot" :class="{ pulse: s.attention === 'working' && !s.noSignal }" />{{ ATTENTION[s.attention].label }}<template v-if="s.attention === 'working' && s.noSignal"> · no signal</template>
       </span>
       <div class="modes" role="radiogroup" aria-label="View">
         <button role="radio" :aria-checked="mode === 'friendly'" :class="{ on: mode === 'friendly' }" @click="mode = 'friendly'">Friendly</button>
         <button role="radio" :aria-checked="mode === 'raw'" :class="{ on: mode === 'raw' }" @click="mode = 'raw'">Raw</button>
       </div>
+      <div ref="menuEl" class="more">
+        <button class="icon-btn quiet" :class="{ on: menuOpen }" title="More" aria-label="More session actions" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="more" :size="18" /></button>
+        <div v-if="menuOpen" class="menu" role="menu">
+          <button role="menuitem" class="quiet" @click="editNote">{{ s.description ? 'Edit note' : 'Add a note' }}</button>
+          <button role="menuitem" class="quiet" :disabled="openingFolder" :title="s.cwd" @click="menuFolder">Open folder</button>
+          <ExportTranscript :session-id="s.id" />
+          <template v-if="askingPin">
+            <div class="pin-row">
+              <input v-model="pin" type="password" placeholder="PIN" autocomplete="off" aria-label="PIN" @keyup.enter="toggleLock" />
+              <button @click="toggleLock">Unlock</button>
+            </div>
+          </template>
+          <button v-else role="menuitem" class="quiet" :title="s.locked ? 'Unlock: allow Close and Restart' : 'Lock: block Close and Restart'" @click="toggleLock">
+            {{ s.locked ? 'Unlock' : 'Lock' }}
+          </button>
+          <button role="menuitem" class="quiet" :disabled="busy || s.locked" :title="s.locked ? 'Unlock it first' : 'End this run and start it again'" @click="menuOpen = false; restart()">Restart</button>
+        </div>
+      </div>
+      <button class="icon-btn quiet danger" :disabled="busy || s.locked || confirmingClose" :title="s.locked ? 'Unlock it first' : 'Close the session'" aria-label="Close the session" @click="askClose"><Icon name="close" :size="16" /></button>
       <button
         class="details-toggle quiet"
         :class="{ on: layout.detailsOpen }"
@@ -242,28 +280,15 @@ async function send(bytes: string): Promise<void> {
       ><Icon name="panelRight" :size="18" /></button>
     </header>
 
-    <div class="controls">
-      <p class="note" :class="{ empty: !s.description }">
+    <div v-if="s.description || noteDraft !== null" class="controls">
+      <p class="note">
         <template v-if="noteDraft !== null">
           <input v-model="noteDraft" maxlength="500" placeholder="What this session is for" aria-label="Note" @keyup.enter="saveNote" @keyup.esc="noteDraft = null" />
           <button class="primary" @click="saveNote">Save</button>
           <button class="quiet" @click="noteDraft = null">Cancel</button>
         </template>
-        <button v-else class="quiet notebtn" @click="noteDraft = s.description ?? ''">{{ s.description ?? 'Add a note on what this session is for…' }}</button>
+        <button v-else class="quiet notebtn" title="Edit the note" @click="noteDraft = s.description ?? ''">{{ s.description }}</button>
       </p>
-      <div class="actions">
-        <ExportTranscript :session-id="s.id" />
-        <template v-if="askingPin">
-          <input v-model="pin" type="password" placeholder="PIN" autocomplete="off" aria-label="PIN" @keyup.enter="toggleLock" />
-          <button @click="toggleLock">Unlock</button>
-          <button class="quiet" @click="askingPin = false">Cancel</button>
-        </template>
-        <button v-else class="quiet" :title="s.locked ? 'Unlock: allow Close and Restart' : 'Lock: block Close and Restart'" @click="toggleLock">
-          {{ s.locked ? 'Unlock' : 'Lock' }}
-        </button>
-        <button class="quiet" :disabled="busy || s.locked" :title="s.locked ? 'Unlock it first' : 'End this run and start it again'" @click="restart">Restart</button>
-        <button class="quiet danger" :disabled="busy || s.locked || confirmingClose" :title="s.locked ? 'Unlock it first' : 'End the session'" @click="askClose">Close</button>
-      </div>
     </div>
     <div v-if="confirmingClose" class="confirm" role="alertdialog" aria-label="Close the session">
       <span class="ask">{{ closeQuestion }}</span>
@@ -313,13 +338,17 @@ async function send(bytes: string): Promise<void> {
 
       <aside v-show="layout.detailsOpen" id="session-details" class="panel scroll" aria-label="Session details">
         <ActionChannels :session-id="s.id" :live="s.live" />
-        <div v-if="readiness" class="ready" :class="`st-${s.attention}`">
-          <p class="rt"><span class="dot" />{{ readiness.title }}</p>
-          <p class="rx">{{ readiness.text }}</p>
+        <div class="where">
+          <span v-if="s.providerName || s.options.model" class="mono">{{ s.providerName }}<template v-if="s.providerName && s.options.model"> / </template>{{ s.options.model }}</span>
+          <code :title="s.cwd">{{ compactPath(shortPath(s.cwd, app.info?.homeDir ?? null)) }}</code>
+          <AddressChip v-if="s.agent === 'claude'" :session-id="s.id" />
         </div>
         <PromptHistory :session="s" @jump="showTurn" />
         <SessionFacts :session="s" />
-        <FleetRoster />
+        <details class="diagnostics">
+          <summary>Diagnostics</summary>
+          <FleetRoster />
+        </details>
       </aside>
     </div>
   </section>
@@ -360,8 +389,30 @@ async function send(bytes: string): Promise<void> {
   font-size: 12px;
 }
 .agent-chip.big img { width: 24px; height: 24px; object-fit: contain; }
-.folder-link { display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; color: var(--text-muted); }
-.folder-link:hover { color: var(--accent); }
+.name-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.more { position: relative; flex: none; }
+.icon-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; }
+.icon-btn.on { color: var(--accent); background: var(--accent-soft); }
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+}
+.menu > button,
+.menu :deep(.export > button) { width: 100%; text-align: left; padding: 6px 10px; font-size: 13px; }
+.pin-row { display: flex; gap: 6px; padding: 4px; }
+.pin-row input { width: 100px; padding: 4px 8px; }
+.diagnostics summary { cursor: pointer; color: var(--text-muted); font-size: 12.5px; }
 .titles {
   flex: 1;
   min-width: 0;
@@ -384,14 +435,14 @@ async function send(bytes: string): Promise<void> {
   font-size: 15px;
 }
 .where {
-  margin: 4px 0 0;
+  margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
   color: var(--text-muted);
   min-width: 0;
-  white-space: nowrap;
 }
 .where code,
 .mono {
@@ -590,35 +641,6 @@ async function send(bytes: string): Promise<void> {
   flex-direction: column;
   gap: 22px;
   min-height: 0;
-}
-.ready {
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--st) 55%, transparent);
-  background: color-mix(in srgb, var(--st) 8%, transparent);
-}
-.ready.st-done,
-.ready.st-running {
-  border-color: var(--border-strong);
-  background: var(--surface);
-}
-.rt {
-  margin: 0 0 4px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  color: var(--st);
-}
-.ready.st-done .rt,
-.ready.st-running .rt {
-  color: var(--text);
-}
-.rx {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-2);
-  line-height: 1.5;
 }
 .gone {
   padding: 40px;
