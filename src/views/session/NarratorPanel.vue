@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The glance bar above the composer: one line saying where the agent is now, suggestion chips
+ * The glance bar above the composer: the narrator's "Now" when it has one (P20), suggestion chips
  * that put a next step in the draft, and the full At a glance panel (summary, suggestions, costs)
  * behind a disclosure so it never sits between the last reply and the field.
  */
@@ -65,7 +65,10 @@ async function toggle() {
     <div class="bar">
       <button class="toggle" :aria-expanded="open" :title="open ? 'Hide At a glance' : 'Show At a glance: summary, suggestions and narrator cost'" @click="open = !open">
         <Icon :name="open ? 'chevronDown' : 'chevronRight'" :size="14" />
-        <span class="now"><strong>Now</strong> {{ narrator ? nowText : (error ? 'Narrator unavailable' : 'Loading…') }}</span>
+        <!-- P20: "Now" only when the narrator has something to say. The status is the header's pill and
+             the current step is the Progress line, so this bar doesn't repeat "The agent is working". -->
+        <span v-if="showSummaryNow" class="now"><strong>Now</strong> {{ nowText }}</span>
+        <span v-else class="now"><strong>At a glance</strong><template v-if="!narrator && error"> · Narrator unavailable</template></span>
       </button>
       <template v-if="!open && narrator">
         <span v-if="liveBlocker" class="blocker">{{ liveBlocker }}</span>
