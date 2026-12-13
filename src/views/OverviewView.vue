@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The Overview (glacier-overview.png): a headline, status filters, project chips, and session cards
+ * The Overview (glacier-overview.png): a headline, status filters, and session cards
  * grouped by status (or project, or not at all).
  */
 import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
@@ -89,14 +89,6 @@ const PILLS: { key: StatusFilter; label: string; st: string | null }[] = [
 ]
 const pillCount = (k: StatusFilter) => (k === 'all' ? c.value.total : c.value[k])
 
-/** Per project chip: its sessions, and whether one needs you. */
-const chips = computed(() =>
-  projects.usable.map((p) => {
-    const mine = sessions.list.filter((s) => s.projectId === p.id)
-    return { project: p, count: mine.length, attention: mine.some((s) => needsYou(s.attention)) }
-  }),
-)
-
 const GROUPS: { key: GroupBy; label: string }[] = [
   { key: 'status', label: 'Status' },
   { key: 'project', label: 'Project' },
@@ -131,26 +123,6 @@ function groupTone(key: string): string {
     </header>
 
     <div class="toolbar">
-      <!-- Opened from a project in the rail, the page is already that project: no project chips.
-           Overview in the rail shows every project again. -->
-      <span v-if="!chosenProject" class="tl">Project</span>
-      <div v-if="!chosenProject" class="chips">
-        <button class="chip" :class="{ on: view.projectFilter === null }" @click="view.projectFilter = null">
-          <span class="sq neutral" />All <span class="n">{{ sessions.list.length }}</span>
-        </button>
-        <button
-          v-for="x in chips"
-          :key="x.project.id"
-          class="chip"
-          :class="{ on: view.projectFilter === x.project.id, hidden: x.project.state === 'hidden' }"
-          :title="x.project.state === 'hidden' ? 'Hidden from the rail' : (x.project.folder ?? '')"
-          @click="view.projectFilter = x.project.id"
-        >
-          <span class="sq" :style="{ background: x.project.colour }" />{{ x.project.name }} <span class="n">{{ x.count }}</span>
-          <span v-if="x.attention" class="attn" />
-        </button>
-        <button class="chip add" @click="view.openSettings('projects')"><Icon name="plus" :size="12" /> New project</button>
-      </div>
       <span class="tl right">Group by</span>
       <div class="segmented" role="radiogroup" aria-label="Group by">
         <button

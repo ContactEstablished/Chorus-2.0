@@ -9,7 +9,6 @@ import { computed, ref } from 'vue'
 import type { SessionProgress, SessionSummary } from '../../ipc'
 import { useLayoutStore } from '../../stores/layout'
 import { useNow } from '../../shell/now'
-import { ATTENTION } from '../../shell/status'
 import { timeLabel } from './conversation'
 import { elapsedLabel, emptyLine, liveSecs, nowNext, skillChip, skillTitle, splitAria, splitLegend, splitNote, stepDuration, stepTime, stopped, toolGroupLabel, toolSummary, usualLabel, usualTitle } from './progress'
 
@@ -27,12 +26,9 @@ const elapsed = computed(() => (props.session.live && props.session.runStartedAt
 const countLabel = computed(() => {
   const x = p.value
   if (!x || !x.total) return ''
-  return `${x.done} of ${x.total} done`
+  return `${x.done} of ${x.total} steps`
 })
 const planTitle = computed(() => (p.value?.planAtSecs ? `Plan updated ${timeLabel(p.value.planAtSecs)}` : ''))
-const title = computed(() => props.session.description || props.session.name)
-const status = computed(() => ATTENTION[props.session.attention].label)
-const working = computed(() => props.session.attention === 'working')
 const thin = computed(() => rows.value.length > 30)
 const tools = computed(() => p.value?.currentTools ?? [])
 const toolsLabel = computed(() => toolSummary(tools.value))
@@ -54,10 +50,8 @@ const splitSince = computed(() => {
   <section class="panel" aria-label="Progress">
     <div class="head">
       <div class="titles">
-        <h2>{{ title }}</h2>
-        <span class="eyebrow">Progress</span>
+        <h2>{{ countLabel || 'Progress' }}</h2>
       </div>
-      <span class="pill" :class="`st-${session.attention}`"><span class="pill-dot" :class="{ pulse: working }" />{{ status }}</span>
       <div v-if="elapsed" class="figures" :title="[countLabel, planTitle].filter(Boolean).join(' · ')">
         <span class="elapsed">{{ elapsed }}</span>
       </div>

@@ -134,7 +134,7 @@ async function removeImage(id: number) {
     <p v-if="uploadError" class="error" role="alert">{{ uploadError }}</p>
     <p v-if="bytes > 16384" class="error">This draft exceeds the 16 KiB limit.</p>
     <p v-if="entry.error" class="error" role="alert">{{ entry.error }}</p>
-    <p v-if="sendBlocker" class="hint">{{ sendBlocker }} <button class="quiet link" @click="emit('raw')">Open Raw</button></p>
+    <p v-if="sendBlocker && session?.activity !== 'working'" class="hint">{{ sendBlocker }} <button class="quiet link" @click="emit('raw')">Open Raw</button></p>
     <p v-if="restartable && entry.images.length" class="hint">Images can't go with Restart and send. Restart the session, then Send.</p>
     <p v-else-if="restartable" class="hint">The session is stopped. Restart and send restarts it in the same conversation, with this as its next message.</p>
     <p v-else-if="state?.queueReason && state.queueReason !== sendBlocker" class="hint">{{ state.queueReason }}</p>
