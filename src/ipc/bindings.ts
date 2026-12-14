@@ -479,6 +479,8 @@ export type AssignmentView = {
 	/**  The agent's checklist; None: it keeps none ("No plan yet"). */
 	checklist: Step[] | null,
 	events: AssignmentEvent[],
+	/**  The latest report as a headline and headed parts; None until the agent has reported. */
+	shaped: Shaped | null,
 } & AssignmentRow;
 
 /**  In urgency order, most urgent first. */

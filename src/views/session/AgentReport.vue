@@ -12,7 +12,7 @@ import { STATE_LABEL, openByDefault, type AgentCard } from './agents'
 import { duration, timeLabel } from './conversation'
 
 const props = defineProps<{ cards: AgentCard[]; index: number; sessionId: number }>()
-const emit = defineEmits<{ close: []; move: [index: number] }>()
+const emit = defineEmits<{ close: []; move: [index: number]; session: [id: number] }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const body = ref<HTMLElement | null>(null)
@@ -89,6 +89,7 @@ function backdrop(e: MouseEvent): void {
       <footer class="foot">
         <span class="secondary small">Agent {{ index + 1 }} of {{ cards.length }}</span>
         <span class="spacer" />
+        <button v-if="card?.workerSession != null" @click="emit('session', card.workerSession)">Open agent</button>
         <button :disabled="index === 0" @click="go(index - 1)"><Icon name="back" :size="14" /> Previous</button>
         <button :disabled="index === cards.length - 1" @click="go(index + 1)">Next <Icon name="chevronRight" :size="14" /></button>
       </footer>

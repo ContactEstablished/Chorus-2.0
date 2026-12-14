@@ -3,7 +3,7 @@
  * sub-agents now, Chorus coordinator assignments next. Only recorded facts are shown; a missing
  * report is never read as "everything passed".
  */
-import type { Section, SubagentView } from '../../ipc'
+import type { AssignmentView, Section, SubagentView } from '../../ipc'
 
 export type CardState = 'proposed' | 'working' | 'reported' | 'verifying' | 'accepted' | 'needs-you' | 'failed' | 'stopped'
 
@@ -33,6 +33,8 @@ export interface AgentCard {
   startedSecs: number
   endedSecs: number | null
   turnId: number | null
+  /** The Chorus session of an assignment's agent, to open it; None for Claude Code's own sub-agents. */
+  workerSession: number | null
 }
 
 export const STATE_LABEL: Record<CardState, string> = {
@@ -92,6 +94,56 @@ export function fromSubagent(v: SubagentView, i: number): AgentCard {
     startedSecs: v.startedAtSecs,
     endedSecs: v.endedAtSecs,
     turnId: v.turnId,
+    workerSession: null,
+  }
+}
+
+/** A coordinator's assignment as a card: its agent is a full Chorus session in its own worktree. */
+export function fromAssignment(a: AssignmentView, i: number): AgentCard {
+  const state: CardState = a.state === 'taken-over' ? 'stopped' : a.state
+  const sh = a.shaped
+  const done = a.checklist?.filter((c) => c.done).length ?? 0
+  const total = a.checklist?.length ?? 0
+  const brief =
+    state === 'proposed'
+      ? a.brief
+      : state === 'working'
+        ? (a.checklist?.find((c) => !c.done)?.text ?? 'Starting…')
+        : state === 'stopped'
+          ? a.state === 'taken-over' ? 'You took this over; the agent is now your own session.' : 'Stopped. Its work was not used.'
+          : state === 'needs-you'
+            ? `It needs your decision after ${a.attempt} attempt${a.attempt === 1 ? '' : 's'}.`
+            : sh?.headline || 'Report in.'
+  const signal: Record<string, string> = {
+    proposed: 'Waiting for your Start',
+    reported: 'Report in',
+    verifying: 'Being verified',
+    accepted: 'Accepted',
+    'needs-you': 'Needs you',
+    stopped: a.state === 'taken-over' ? 'Yours now' : 'Stopped',
+  }
+  return {
+    key: `asg-${a.id}`,
+    agentId: null,
+    letter: letter(i),
+    title: a.summary,
+    brief,
+    state,
+    doing: state === 'working' ? brief : null,
+    steps: total ? [a.state === 'accepted' ? total : done, total] : null,
+    signal: state === 'working' ? null : (signal[state] ?? null),
+    task: a.brief,
+    headline: sh?.headline ?? '',
+    opening: sh?.opening ?? '',
+    sections: sh?.sections ?? [],
+    report: sh ? [sh.opening, ...sh.sections.map((x) => `${x.title}\n${x.body}`)].filter(Boolean).join('\n\n') : null,
+    provider: 'Claude Code',
+    model: null,
+    kind: a.attempt > 1 ? `attempt ${a.attempt} of ${a.allowed}` : 'agent',
+    startedSecs: a.updatedAtSecs,
+    endedSecs: ['reported', 'verifying', 'accepted', 'needs-you'].includes(a.state) ? a.updatedAtSecs : null,
+    turnId: null,
+    workerSession: a.workerSessionId,
   }
 }
 
@@ -103,7 +155,7 @@ export function reportsIn(cards: AgentCard[]): { done: number; total: number } {
 /** Sections that carry problems open by default; the rest stay folded, the first open when nothing precedes it. */
 export function openByDefault(section: Section, index: number, hasOpening: boolean): boolean {
   if (/unverif|not verified|couldn.t confirm/i.test(section.title)) return false
-  if (/miss|risk|issue|problem|fail|concern|finding/i.test(section.title)) return true
+  if (/miss|risk|issue|problem|fail|concern|finding|handled/i.test(section.title)) return true
   return index === 0 && !hasOpening
 }
 

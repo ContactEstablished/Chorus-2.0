@@ -8,6 +8,9 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { commands, unwrap, type AssignmentView, type Board, type Decision, type SessionSummary } from '../../ipc'
 import { useViewStore } from '../../stores/view'
+import AgentBoard from './AgentBoard.vue'
+import AgentReport from './AgentReport.vue'
+import { fromAssignment } from './agents'
 
 const props = defineProps<{ session: SessionSummary }>()
 const view = useViewStore()
@@ -55,6 +58,9 @@ const dismiss = (a: AssignmentView) => act(() => unwrap(commands.assignmentDismi
 const decide = (a: AssignmentView, d: Decision) => act(() => unwrap(commands.assignmentDecide(props.session.id, a.id, d)))
 
 const list = computed(() => board.value?.assignments ?? [])
+const cards = computed(() => list.value.map(fromAssignment))
+const reportOpen = ref<number | null>(null)
+const asking = computed(() => list.value.filter((a) => a.state === 'proposed' || a.state === 'needs-you'))
 const proposals = computed(() => list.value.filter((a) => a.state === 'proposed'))
 const count = (s: string) => list.value.filter((a) => a.state === s).length
 const headline = computed(() => {
@@ -83,18 +89,6 @@ const LABEL: Record<string, string> = {
   stopped: 'Stopped',
   'taken-over': 'Yours now',
 }
-function steps(a: AssignmentView): string {
-  if (!a.checklist || !a.checklist.length) return 'No plan yet'
-  return `${a.checklist.filter((s) => s.done).length} of ${a.checklist.length} steps`
-}
-function pct(a: AssignmentView): number | null {
-  if (!a.checklist || !a.checklist.length) return null
-  return a.state === 'accepted' ? 100 : Math.round((100 * a.checklist.filter((s) => s.done).length) / a.checklist.length)
-}
-function lastCheck(a: AssignmentView): string {
-  const e = [...a.events].reverse().find((x) => x.kind === 'check-passed' || x.kind === 'check-failed')
-  return e ? `${e.kind === 'check-passed' ? 'Passed' : 'Failed'}: ${(e.detail ?? '').split(':')[0]}` : ''
-}
 </script>
 
 <template>
@@ -111,28 +105,27 @@ function lastCheck(a: AssignmentView): string {
     <div v-if="overall && overall.total" class="bar" aria-hidden="true"><span :style="{ width: `${(100 * overall.done) / overall.total}%` }" /></div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-    <ul v-if="list.length" class="rows">
-      <li v-for="a in list" :key="a.id" class="row" :class="`s-${a.state}`">
+    <ul v-if="asking.length" class="rows" aria-label="Waiting on you">
+      <li v-for="a in asking" :key="a.id" class="row" :class="`s-${a.state}`">
         <span class="label mono">{{ a.label }}</span>
         <span class="summary" :title="a.brief">{{ a.summary }}</span>
         <span class="chip">{{ LABEL[a.state] ?? a.state }}</span>
         <span v-if="a.attempt > 1" class="muted">attempt {{ a.attempt }} of {{ a.allowed }}</span>
-        <span class="steps muted">{{ steps(a) }}</span>
-        <span v-if="pct(a) !== null" class="mini" aria-hidden="true"><span :style="{ width: `${pct(a)}%` }" /></span>
-        <span v-if="lastCheck(a)" class="muted">{{ lastCheck(a) }}</span>
         <span class="spacer" />
         <template v-if="a.state === 'proposed'">
           <button class="primary" :disabled="busy" @click="start(a)">Start</button>
           <button class="quiet" :disabled="busy" @click="dismiss(a)">Dismiss</button>
         </template>
-        <template v-else-if="a.state === 'needs-you'">
+        <template v-else>
           <button class="primary" :disabled="busy" :title="'The same assignment gets 5 more attempts'" @click="decide(a, 'continue')">Continue</button>
           <button :disabled="busy" title="It ends, and its work isn't used" @click="decide(a, 'stop')">Stop</button>
           <button :disabled="busy" title="Its agent becomes your own session" @click="decide(a, 'take-over')">I'll take it</button>
         </template>
-        <button v-if="a.workerSessionId !== null" class="quiet link" @click="view.openSession(a.workerSessionId)">Open agent</button>
       </li>
     </ul>
+
+    <AgentBoard v-if="cards.length" class="agents" heading="Agents" :cards="cards" @open="reportOpen = $event" />
+    <AgentReport v-if="reportOpen !== null" :cards="cards" :index="reportOpen" :session-id="session.id" @move="reportOpen = $event" @close="reportOpen = null" @session="view.openSession($event)" />
 
     <article v-if="summary" class="summary-card">
       <pre class="headline-text">{{ summary.headline }}</pre>
@@ -235,6 +228,9 @@ function lastCheck(a: AssignmentView): string {
 .row button {
   padding: 3px 10px;
   font-size: 12.5px;
+}
+.agents {
+  margin-top: 10px;
 }
 .summary-card {
   margin-top: 10px;

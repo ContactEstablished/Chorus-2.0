@@ -86,7 +86,7 @@ function storedAgent(): AgentKind | null {
 
 const agent = ref<AgentKind>(storedAgent() ?? 'claude')
 // P19: a coordinator plans and delegates to agents it starts (Claude Code only, one session).
-const coordinate = ref(false)
+const coordinate = ref(true)
 const canCoordinate = computed(() => agent.value === 'claude' && preset.value !== 'swarm')
 const preset = ref<Preset>('solo')
 const swarmCount = ref(3)
@@ -486,8 +486,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       <section v-if="canCoordinate" class="field">
         <label class="check coordinate">
           <input v-model="coordinate" type="checkbox" />
-          <span><strong>Coordinator</strong>: it plans the work and hands it to agents it starts, each in its own worktree, then checks what they did. It never edits files itself. You start each agent it proposes.</span>
+          <span><strong>Coordinator</strong>: it plans the work and hands it to agents it starts, each in its own worktree, then checks what they did. It never edits files itself. You start each agent it proposes. Untick this to work with the agent directly.</span>
         </label>
+        <p v-if="coordinate && check && !git" class="hint warn">This folder isn't a git repository, so a coordinator can't give its agents worktrees. Untick Coordinator, or pick a repository.</p>
       </section>
 
       <section class="field">

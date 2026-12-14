@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SubagentView } from '../../ipc'
-import { fromSubagent, handbackAgent, handbackBody, letter, modelLabel, openByDefault, reportsIn } from './agents'
+import type { AssignmentView, SubagentView } from '../../ipc'
+import { fromAssignment, fromSubagent, handbackAgent, handbackBody, letter, modelLabel, openByDefault, reportsIn } from './agents'
 
 const view = (over: Partial<SubagentView> = {}): SubagentView => ({
   id: 1, sessionId: 9, turnId: 4, agentId: 'abc123def', description: 'Task A: PII review', brief: 'Review the scrubber.',
@@ -43,5 +43,21 @@ describe('agent cards', () => {
   })
   it('unwraps an old hand-back for display', () => {
     expect(handbackBody('<agent-message from="abcdef12">\n[Subagent hand-back] Frame. The report follows:\n\n  Summary:\n  1. Fine.\n</agent-message>\nNote')).toBe('Summary:\n1. Fine.')
+  })
+  it('opens Handled and Misses, folds Also noted and Unverified', () => {
+    expect(openByDefault({ title: 'Handled', body: '' }, 1, true)).toBe(true)
+    expect(openByDefault({ title: 'Also noted', body: '' }, 2, true)).toBe(false)
+    expect(openByDefault({ title: 'Unverified', body: '' }, 3, true)).toBe(false)
+  })
+  it('shows a coordinator assignment as a card with its steps and report', () => {
+    const a = {
+      id: 3, coordinatorId: 1, label: 'A3', number: 3, summary: 'Fix the parser', brief: 'Do it.', state: 'working', attempt: 2, allowed: 5,
+      workerSessionId: 12, reportJson: null, updatedAtSecs: 50, checklist: [{ text: 'Read it', done: true }, { text: 'Fix it', done: false }], events: [], shaped: null,
+    } as AssignmentView
+    const w = fromAssignment(a, 0)
+    expect([w.state, w.brief, w.steps, w.workerSession, w.kind]).toEqual(['working', 'Fix it', [1, 2], 12, 'attempt 2 of 5'])
+    const r = fromAssignment({ ...a, state: 'reported', shaped: { headline: 'Done.', opening: 'Done.', sections: [{ title: 'Handled', body: '- x' }] } }, 1)
+    expect([r.state, r.brief, r.signal, r.sections.length]).toEqual(['reported', 'Done.', 'Report in', 1])
+    expect(fromAssignment({ ...a, state: 'taken-over' }, 2).state).toBe('stopped')
   })
 })

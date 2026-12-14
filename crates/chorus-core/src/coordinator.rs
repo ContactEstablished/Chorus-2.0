@@ -432,6 +432,22 @@ pub fn report_text(id: &str, attempt: u32, r: &Report) -> String {
     out
 }
 
+/// A report as the Friendly view reads it: the agent's final message shaped into a headline and its
+/// headed parts (Handled, Misses, Also noted, Unverified), then what Chorus itself recorded (the
+/// commands it ran and the files it changed). A final message with no headings still shows whole.
+pub fn shaped_report(r: &Report) -> crate::subagents::Shaped {
+    use crate::subagents::{Section, shape};
+    let mut s = shape(&r.final_message);
+    let list = |items: &[String]| items.iter().map(|i| format!("- {i}")).collect::<Vec<_>>().join("\n");
+    if !r.files.is_empty() {
+        s.sections.push(Section { title: "Files changed".into(), body: list(&r.files) });
+    }
+    if !r.commands.is_empty() {
+        s.sections.push(Section { title: "Commands it ran".into(), body: list(&r.commands) });
+    }
+    s
+}
+
 /// The queued message that tells the coordinator a report has arrived.
 pub fn report_arrived(id: &str, summary: &str, attempt: u32) -> String {
     format!("[Chorus] {id} ({summary}), attempt {attempt}: the agent's turn ended and its report is ready. Verify it with read_report and run_checks, then accept it or send it back.")
@@ -511,7 +527,16 @@ pub const WORKER_INSTRUCTIONS: &str = "You are an agent started by a Chorus coor
 
 - Your first action must be to write your plan as a checklist: call TaskCreate once per step (3 to 8 steps), even for small work. As you work, call TaskUpdate to mark each step in_progress when you start it and completed when it's done. The user sees your progress only through this checklist.
 - Run the checks the brief names (tests, lint, build) before you finish.
-- When you finish, reply with a short report: what you changed, the commands you ran and their results, and anything you couldn't do.";
+- When you finish, reply with a report in exactly this shape: one or two sentences first saying what you found or changed (not where you saved anything), then these headed parts, each a short bullet list:
+
+## Handled
+What you did or checked, with the results of the commands you ran.
+## Misses
+What you did not do or could not finish, and any problem you found. Write \"None\" if there is nothing.
+## Also noted
+Anything useful you saw that was outside the brief.
+## Unverified
+Anything you believe but did not check yourself.";
 
 #[cfg(test)]
 mod tests {
@@ -607,6 +632,20 @@ mod tests {
         // The spike: finish_turn's description must say it ends the turn.
         let finish = tool_list().as_array().unwrap().iter().find(|t| t["name"] == TOOL_FINISH_TURN).unwrap().clone();
         assert!(finish["description"].as_str().unwrap().starts_with("End your turn"));
+    }
+
+    #[test]
+    fn a_report_is_shaped_with_the_evidence_chorus_recorded() {
+        let r = Report {
+            final_message: "Two checks fail.\n\n## Handled\n- Ran the tests.\n## Misses\n- The lint step.".into(),
+            files: vec!["a.rs | 3 +".into()],
+            commands: vec!["cargo test".into()],
+            ..Report::default()
+        };
+        let s = shaped_report(&r);
+        assert_eq!(s.headline, "Two checks fail.");
+        let titles: Vec<&str> = s.sections.iter().map(|x| x.title.as_str()).collect();
+        assert_eq!(titles, ["Handled", "Misses", "Files changed", "Commands it ran"]);
     }
 
     #[test]
