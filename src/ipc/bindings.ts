@@ -10,6 +10,7 @@ export const commands = {
 	appInfo: () => __TAURI_INVOKE<AppInfo>("app_info"),
 	narratorSettings: () => typedError<NarratorSettings, string>(__TAURI_INVOKE("narrator_settings")),
 	narratorConfigure: (config: NarratorConfig) => typedError<null, string>(__TAURI_INVOKE("narrator_configure", { config })),
+	narratorPowerSet: (on: boolean) => typedError<null, string>(__TAURI_INVOKE("narrator_power_set", { on })),
 	narratorProjectSet: (projectId: number, enabled: boolean) => typedError<null, string>(__TAURI_INVOKE("narrator_project_set", { projectId, enabled })),
 	sessionNarrator: (id: number) => typedError<NarratorView, string>(__TAURI_INVOKE("session_narrator", { id })),
 	narratorSummarize: (id: number, turnId: number) => typedError<null, string>(__TAURI_INVOKE("narrator_summarize", { id, turnId })),
@@ -1388,6 +1389,7 @@ export type NarratorProject = {
 };
 
 export type NarratorSettings = {
+	on: boolean,
 	config: NarratorConfig,
 	reason: string | null,
 	costs: NarratorCosts,

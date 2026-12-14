@@ -18,6 +18,13 @@ use tauri::State;
 
 type Manager<'a> = State<'a, Arc<SessionManager>>;
 const CONFIG: &str = "narrator.config";
+const POWER: &str = "narrator.on";
+
+/// The narrator's master switch. Off unless the user turns it on (the coordinator's end-of-turn
+/// summary replaced it, 2026-12-13); nothing is sent while it is off.
+pub fn powered(store: &Store) -> Result<bool, String> {
+    Ok(settings::get(store, POWER)?.as_deref() == Some("1"))
+}
 
 fn config(store: &Store) -> Result<NarratorConfig, String> {
     settings::get(store, CONFIG)?
@@ -28,6 +35,9 @@ fn config(store: &Store) -> Result<NarratorConfig, String> {
 }
 
 fn available(store: &Store, cfg: &NarratorConfig, project: Option<u32>) -> Result<u32, String> {
+    if !powered(store)? {
+        return Err("The narrator is turned off. Turn it on in Settings → Narrator.".into());
+    }
     if !db::enabled(store, project)? {
         return Err("Narrator is off for this project.".into());
     }
@@ -52,6 +62,7 @@ fn available(store: &Store, cfg: &NarratorConfig, project: Option<u32>) -> Resul
 #[derive(Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct NarratorSettings {
+    pub on: bool,
     pub config: NarratorConfig,
     pub reason: Option<String>,
     pub costs: db::NarratorCosts,
@@ -92,6 +103,7 @@ pub fn narrator_settings(state: Manager<'_>) -> Result<NarratorSettings, String>
         })
         .collect::<Result<_, String>>()?;
     Ok(NarratorSettings {
+        on: powered(state.store())?,
         reason: available(state.store(), &cfg, None).err(),
         config: cfg,
         costs: db::costs(state.store(), None)?,
@@ -116,6 +128,12 @@ pub fn narrator_configure(state: Manager<'_>, config: NarratorConfig) -> Result<
         CONFIG,
         &serde_json::to_string(&config).map_err(|e| e.to_string())?,
     )
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn narrator_power_set(state: Manager<'_>, on: bool) -> Result<(), String> {
+    settings::set(state.store(), POWER, if on { "1" } else { "0" })
 }
 
 #[tauri::command]
@@ -149,7 +167,7 @@ pub fn view(store: &Store, id: u32) -> Result<NarratorView, String> {
         db::ensure_fallback(store, id)?;
     }
     Ok(NarratorView {
-        enabled: db::enabled(store, s.project_id)?,
+        enabled: powered(store)? && db::enabled(store, s.project_id)?,
         reason,
         job,
         actions: db::actions(store, id)?,

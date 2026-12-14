@@ -24,6 +24,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             app::app_info,
             narrator::narrator_settings,
             narrator::narrator_configure,
+            narrator::narrator_power_set,
             narrator::narrator_project_set,
             narrator::session_narrator,
             narrator::narrator_summarize,

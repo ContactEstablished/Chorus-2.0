@@ -47,6 +47,11 @@ async function save() {
     notice.value = 'Saved. New completed turns use these settings. Older turns are summarized only when you request it.'
   } catch (e) { error.value = String(e) } finally { busy.value = false }
 }
+async function power(on: boolean) {
+  busy.value = true; error.value = ''
+  try { await unwrap(commands.narratorPowerSet(on)); settings.value = await unwrap(commands.narratorSettings()) }
+  catch (e) { error.value = String(e) } finally { busy.value = false }
+}
 async function toggle(id: number, enabled: boolean) {
   busy.value = true; error.value = ''
   try { await unwrap(commands.narratorProjectSet(id, enabled)); settings.value = await unwrap(commands.narratorSettings()) }
@@ -59,6 +64,7 @@ onMounted(load)
     <h2>Narrator</h2>
     <p>Summaries and suggested next steps in Friendly, using a small OpenRouter call after each completed turn.</p>
     <p class="muted">Only scrubbed excerpts of the prompt, result, plan, tool summaries and change counts are sent. Image contents and full files are not sent. Suggestions are added to your draft for review.</p>
+    <label v-if="settings" class="project"><input type="checkbox" :checked="settings.on" :disabled="busy" @change="power(!settings.on)" /><span><strong>Run the narrator</strong>. Off by default now that the coordinator writes the summary at the end of each turn. No calls are made while this is off.</span></label>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="settings?.reason" class="muted">{{ settings.reason }}</p>
