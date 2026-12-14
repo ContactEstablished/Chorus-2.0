@@ -299,7 +299,7 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
 .friendly { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .thread { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .pinned { flex: none; display: grid; gap: 8px; padding: 14px clamp(18px, 2vw, 38px) 0; }
-.pinned > * { max-width: 1600px; margin: 0 auto; }
+.pinned > * { width: 100%; max-width: 1600px; margin: 0 auto; }
 /* Positioned, so anything absolute inside a message (a screen-reader label) scrolls with it
    instead of hanging below the thread and making the whole page scroll. */
 .conversation { position: relative; flex: 1; min-height: 0; padding: 18px clamp(18px, 2vw, 38px) 16px; }

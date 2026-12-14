@@ -155,16 +155,61 @@ fn heading(line: &str) -> Option<String> {
     None
 }
 
-/// The first sentence (or line) of some text, without list markers or emphasis.
-pub fn first_sentence(text: &str) -> String {
-    let line = text.lines().map(str::trim).find(|l| !l.is_empty() && heading(l).is_none()).unwrap_or("");
-    let line = line.trim_start_matches(|c: char| c == '-' || c == '*' || c == '•' || c.is_ascii_digit() || c == '.' || c == ')').trim();
+/// The first sentence of one line, without list markers or emphasis.
+fn sentence(line: &str) -> String {
+    let line = line.trim().trim_start_matches(|c: char| c == '-' || c == '*' || c == '•' || c.is_ascii_digit() || c == '.' || c == ')').trim();
     let line = line.replace("**", "");
     let end = line
         .char_indices()
         .find(|&(i, c)| matches!(c, '.' | '!' | '?') && line[i + 1..].starts_with(' ') && i >= 10)
         .map_or(line.len(), |(i, _)| i + 1);
-    clip(&line[..end], MAX_HEADLINE)
+    line[..end].to_owned()
+}
+
+/// A path in prose shortened to its file name, so a card shows "A-pii.md", not a worktree folder.
+fn tidy_paths(text: &str) -> String {
+    text.split(' ')
+        .map(|w| {
+            if !(w.contains('\\') || w.contains('/')) {
+                return w.to_owned();
+            }
+            let core = w.trim_end_matches(['.', ',', ';', ')', '`']);
+            let trail = &w[core.len()..];
+            let name = core.trim_matches('`').rsplit(['/', '\\']).next().unwrap_or(core);
+            format!("{}{trail}", if name.is_empty() { core } else { name })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// "I wrote the review to C:\x\a.md": says where the work went, not what it found.
+fn is_filler(s: &str) -> bool {
+    let l = s.to_lowercase();
+    (l.contains("wrote") || l.contains("written") || l.contains("saved") || l.contains("report is at") || l.contains("report is in"))
+        && (s.contains('\\') || s.contains('/') || l.contains(".md"))
+}
+
+/// The first sentence (or line) of some text, without list markers or emphasis.
+pub fn first_sentence(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty() && heading(l).is_none()).unwrap_or("");
+    clip(&tidy_paths(&sentence(line)), MAX_HEADLINE)
+}
+
+/// The first sentence that says something, skipping lines that only say where a file was saved.
+fn headline_of(opening: &str, sections: &[Section]) -> String {
+    let lines = opening.lines().chain(sections.iter().flat_map(|s| s.body.lines()));
+    let mut fallback = None;
+    for l in lines.map(str::trim).filter(|l| !l.is_empty() && heading(l).is_none() && !l.starts_with("```")) {
+        let s = sentence(l);
+        if s.is_empty() {
+            continue;
+        }
+        if !is_filler(&s) {
+            return clip(&tidy_paths(&s), MAX_HEADLINE);
+        }
+        fallback.get_or_insert(s);
+    }
+    fallback.map(|s| clip(&tidy_paths(&s), MAX_HEADLINE)).unwrap_or_default()
 }
 
 /// Splits a report into an opening and headed sections, keeping every line.
@@ -190,7 +235,7 @@ pub fn shape(report: &str) -> Shaped {
         .map(|(title, body)| Section { title, body: body.join("\n").trim().to_owned() })
         .filter(|s| !s.body.is_empty())
         .collect();
-    let headline = if opening.is_empty() { sections.first().map(|s| first_sentence(&s.body)).unwrap_or_default() } else { first_sentence(&opening) };
+    let headline = headline_of(&opening, &sections);
     Shaped { headline, opening, sections }
 }
 
@@ -273,6 +318,13 @@ mod tests {
             "tool_response":{"status":"completed","agentId":"abc123def","content":[{"type":"text","text":"All done."}]}});
         assert_eq!(launch(&fg).unwrap().1.result.as_deref(), Some("All done."));
         assert!(launch(&json!({"hook_event_name":"PostToolUse","tool_name":"Read","tool_use_id":"t","tool_input":{}})).is_none());
+    }
+
+    #[test]
+    fn a_headline_skips_where_the_file_went_and_shortens_paths() {
+        let r = shape("I wrote the review to C:\\Projects\\wt-1\\_t\\A-pii.md and nothing else.\n\nThe scrubber misses two formats. Details follow.");
+        assert_eq!(r.headline, "The scrubber misses two formats.");
+        assert_eq!(shape("The report is at C:\\x\\y\\B.md.").headline, "The report is at B.md.");
     }
 
     #[test]
