@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use chorus_core::coordinator::{self as core, Event, Overall, SessionRole, State, Step};
+use chorus_core::coordinator::{self as core, Event, Overall, Report, SessionRole, State, Step};
+use chorus_core::subagents::Shaped;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -24,6 +25,8 @@ pub struct AssignmentView {
     /// The agent's checklist; None: it keeps none ("No plan yet").
     pub checklist: Option<Vec<Step>>,
     pub events: Vec<AssignmentEvent>,
+    /// The latest report as a headline and headed parts; None until the agent has reported.
+    pub shaped: Option<Shaped>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -53,7 +56,8 @@ fn board(m: &SessionManager, session: u32) -> Result<Board, String> {
     for row in rows {
         let checklist = workers::checklist(m, &row);
         let events = db::events(m.store(), row.id)?;
-        assignments.push(AssignmentView { row, checklist, events });
+        let shaped = row.report_json.as_deref().and_then(|j| serde_json::from_str::<Report>(j).ok()).map(|r| core::shaped_report(&r));
+        assignments.push(AssignmentView { row, checklist, events, shaped });
     }
     let overall = core::overall(assignments.iter().map(|a| (a.row.state, a.checklist.as_deref().unwrap_or(&[]))));
     Ok(Board {
