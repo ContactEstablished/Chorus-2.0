@@ -6,11 +6,13 @@
  * The latest end-of-turn summary sits below, headline first. C2 replaces this with the board.
  */
 import { computed, onUnmounted, ref, watch } from 'vue'
+import Icon from '../../components/Icon.vue'
 import { commands, unwrap, type AssignmentView, type Board, type Decision, type SessionSummary } from '../../ipc'
 import { useViewStore } from '../../stores/view'
 import AgentBoard from './AgentBoard.vue'
 import AgentReport from './AgentReport.vue'
 import { fromAssignment } from './agents'
+import { needsAttention, readCollapsed, writeCollapsed } from './coordinatorCollapse'
 
 const props = defineProps<{ session: SessionSummary }>()
 const view = useViewStore()
@@ -19,6 +21,12 @@ const board = ref<Board | null>(null)
 const error = ref('')
 const busy = ref(false)
 const detailsOpen = ref(false)
+const collapsed = ref(readCollapsed(props.session.id))
+watch(() => props.session.id, (id) => { collapsed.value = readCollapsed(id) })
+function toggle(): void {
+  collapsed.value = !collapsed.value
+  writeCollapsed(props.session.id, collapsed.value)
+}
 
 let timer: ReturnType<typeof setTimeout> | undefined
 async function load(): Promise<void> {
@@ -62,6 +70,7 @@ const cards = computed(() => list.value.map(fromAssignment))
 const reportOpen = ref<number | null>(null)
 const asking = computed(() => list.value.filter((a) => a.state === 'proposed' || a.state === 'needs-you'))
 const proposals = computed(() => list.value.filter((a) => a.state === 'proposed'))
+const attention = computed(() => needsAttention(list.value))
 const count = (s: string) => list.value.filter((a) => a.state === s).length
 const headline = computed(() => {
   const parts: string[] = []
@@ -92,7 +101,7 @@ const LABEL: Record<string, string> = {
 </script>
 
 <template>
-  <section v-if="board && board.role === 'coordinator'" class="coord" aria-label="Assignments">
+  <section v-if="board && board.role === 'coordinator'" class="coord" :class="{ collapsed, attention: collapsed && attention }" aria-label="Assignments">
     <header class="head">
       <strong>{{ headline }}</strong>
       <span v-if="overall && overall.total" class="muted">
@@ -100,11 +109,16 @@ const LABEL: Record<string, string> = {
       </span>
       <span class="muted">· {{ board.working }} of {{ board.maxWorking }} agents at once</span>
       <span class="spacer" />
+      <span v-if="collapsed && attention" class="badge" role="status">{{ asking.length }} need{{ asking.length === 1 ? 's' : '' }} you</span>
       <button v-if="proposals.length > 1" class="primary" :disabled="busy" @click="startAll">Start all</button>
+      <button class="quiet toggle" :aria-label="collapsed ? 'Expand agents' : 'Collapse agents'" :aria-expanded="!collapsed" :title="collapsed ? 'Expand agents' : 'Collapse agents'" @click="toggle">
+        <Icon :name="collapsed ? 'chevronRight' : 'chevronDown'" :size="16" />
+      </button>
     </header>
     <div v-if="overall && overall.total" class="bar" aria-hidden="true"><span :style="{ width: `${(100 * overall.done) / overall.total}%` }" /></div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
+    <div v-show="!collapsed" class="body">
     <ul v-if="asking.length" class="rows" aria-label="Waiting on you">
       <li v-for="a in asking" :key="a.id" class="row" :class="`s-${a.state}`">
         <span class="label mono">{{ a.label }}</span>
@@ -125,13 +139,15 @@ const LABEL: Record<string, string> = {
     </ul>
 
     <AgentBoard v-if="cards.length" class="agents" heading="Agents" :cards="cards" @open="reportOpen = $event" />
-    <AgentReport v-if="reportOpen !== null" :cards="cards" :index="reportOpen" :session-id="session.id" @move="reportOpen = $event" @close="reportOpen = null" @session="view.openSession($event)" />
 
-    <article v-if="summary" class="summary-card">
+    <article v-if="summary && !collapsed" class="summary-card">
       <pre class="headline-text">{{ summary.headline }}</pre>
       <button v-if="summary.details" class="quiet link" @click="detailsOpen = !detailsOpen">{{ detailsOpen ? 'Hide details' : 'Details' }}</button>
       <pre v-if="detailsOpen" class="details-text">{{ summary.details }}</pre>
     </article>
+    </div>
+    <AgentReport v-if="reportOpen !== null" :cards="cards" :index="reportOpen" :session-id="session.id" @move="reportOpen = $event" @close="reportOpen = null" @session="view.openSession($event)" />
+
   </section>
 </template>
 
@@ -153,6 +169,28 @@ const LABEL: Record<string, string> = {
 .spacer {
   flex: 1;
 }
+.coord.attention {
+  border-color: var(--status-needs);
+  box-shadow: inset 0 0 0 1px var(--status-needs);
+}
+.badge {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-chip);
+  color: var(--status-needs);
+  font-size: 12px;
+  font-weight: 600;
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+}
+.body {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
 .muted {
   color: var(--text-muted);
 }
