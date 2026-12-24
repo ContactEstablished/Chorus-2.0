@@ -152,6 +152,20 @@ export function reportsIn(cards: AgentCard[]): { done: number; total: number } {
   return { done: cards.filter((c) => c.state !== 'working' && c.state !== 'proposed').length, total: cards.length }
 }
 
+/** A card with its position in the original array, which is what the report window navigates by. */
+export interface IndexedCard {
+  card: AgentCard
+  index: number
+}
+
+/** Splits cards into active and accepted, each keeping its original order and original index. */
+export function splitAccepted(cards: AgentCard[]): { active: IndexedCard[]; accepted: IndexedCard[] } {
+  const active: IndexedCard[] = []
+  const accepted: IndexedCard[] = []
+  cards.forEach((card, index) => (card.state === 'accepted' ? accepted : active).push({ card, index }))
+  return { active, accepted }
+}
+
 /** Sections that carry problems open by default; the rest stay folded, the first open when nothing precedes it. */
 export function openByDefault(section: Section, index: number, hasOpening: boolean): boolean {
   if (/unverif|not verified|couldn.t confirm/i.test(section.title)) return false

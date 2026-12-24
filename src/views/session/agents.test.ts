@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AssignmentView, SubagentView } from '../../ipc'
-import { fromAssignment, fromSubagent, handbackAgent, handbackBody, letter, modelLabel, openByDefault, reportsIn } from './agents'
+import { fromAssignment, fromSubagent, handbackAgent, handbackBody, letter, modelLabel, openByDefault, reportsIn, splitAccepted, type AgentCard, type CardState } from './agents'
 
 const view = (over: Partial<SubagentView> = {}): SubagentView => ({
   id: 1, sessionId: 9, turnId: 4, agentId: 'abc123def', description: 'Task A: PII review', brief: 'Review the scrubber.',
@@ -59,5 +59,25 @@ describe('agent cards', () => {
     const r = fromAssignment({ ...a, state: 'reported', shaped: { headline: 'Done.', opening: 'Done.', sections: [{ title: 'Handled', body: '- x' }] } }, 1)
     expect([r.state, r.brief, r.signal, r.sections.length]).toEqual(['reported', 'Done.', 'Report in', 1])
     expect(fromAssignment({ ...a, state: 'taken-over' }, 2).state).toBe('stopped')
+  })
+})
+
+describe('splitAccepted', () => {
+  const mk = (states: CardState[]): AgentCard[] => states.map((state, i) => ({ key: `k${i}`, state }) as AgentCard)
+  it('separates accepted from the rest, keeping order and original indices', () => {
+    const { active, accepted } = splitAccepted(mk(['working', 'accepted', 'failed', 'accepted', 'proposed']))
+    expect(active.map((x) => [x.card.key, x.index])).toEqual([['k0', 0], ['k2', 2], ['k4', 4]])
+    expect(accepted.map((x) => [x.card.key, x.index])).toEqual([['k1', 1], ['k3', 3]])
+  })
+  it('handles all accepted', () => {
+    const { active, accepted } = splitAccepted(mk(['accepted', 'accepted']))
+    expect(active).toEqual([])
+    expect(accepted.map((x) => x.index)).toEqual([0, 1])
+  })
+  it('handles none accepted and empty input', () => {
+    const none = splitAccepted(mk(['reported', 'needs-you', 'stopped', 'verifying']))
+    expect(none.accepted).toEqual([])
+    expect(none.active.map((x) => x.index)).toEqual([0, 1, 2, 3])
+    expect(splitAccepted([])).toEqual({ active: [], accepted: [] })
   })
 })

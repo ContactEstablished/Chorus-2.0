@@ -6,7 +6,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import Icon from '../../components/Icon.vue'
-import { STATE_LABEL, reportsIn, type AgentCard } from './agents'
+import { STATE_LABEL, reportsIn, splitAccepted, type AgentCard } from './agents'
 
 const props = defineProps<{ cards: AgentCard[]; heading?: string }>()
 const emit = defineEmits<{ open: [index: number] }>()
@@ -27,6 +27,26 @@ watch(layout, (v) => {
     // Not remembered; the toggle still works.
   }
 })
+
+let boards = 0
+const bodyId = `accepted-body-${++boards}`
+const OPEN_KEY = 'chorus.agents.acceptedOpen'
+function storedOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+const acceptedOpen = ref(storedOpen())
+watch(acceptedOpen, (v) => {
+  try {
+    localStorage.setItem(OPEN_KEY, v ? '1' : '0')
+  } catch {
+    // Not remembered; the accordion still works.
+  }
+})
+const split = computed(() => splitAccepted(props.cards))
 const tally = computed(() => reportsIn(props.cards))
 const pct = (c: AgentCard) => (c.steps && c.steps[1] ? Math.round((100 * c.steps[0]) / c.steps[1]) : null)
 const flagged = (c: AgentCard) => c.state === 'failed' || c.state === 'stopped' || c.state === 'needs-you'
@@ -45,8 +65,8 @@ const flagged = (c: AgentCard) => c.state === 'failed' || c.state === 'stopped' 
         <button :class="{ active: layout === 'list' }" :aria-pressed="layout === 'list'" @click="layout = 'list'">List</button>
       </div>
     </header>
-    <div class="grid" :class="layout">
-      <button v-for="(c, i) in cards" :key="c.key" class="agent" :class="`s-${c.state}`" aria-haspopup="dialog" @click="emit('open', i)">
+    <div v-if="split.active.length" class="grid" :class="layout">
+      <button v-for="{ card: c, index: i } in split.active" :key="c.key" class="agent" :class="`s-${c.state}`" aria-haspopup="dialog" @click="emit('open', i)">
         <span class="top">
           <span class="who"><span class="square">{{ c.letter }}</span>Agent {{ c.letter }}</span>
           <span class="pill"><span class="dot" :class="{ pulse: c.state === 'working' }" />{{ STATE_LABEL[c.state] }}</span>
@@ -68,6 +88,36 @@ const flagged = (c: AgentCard) => c.state === 'failed' || c.state === 'stopped' 
         </span>
       </button>
     </div>
+    <section v-if="split.accepted.length" class="accepted" aria-label="Accepted work">
+      <button class="acc-head" :aria-expanded="acceptedOpen" :aria-controls="bodyId" @click="acceptedOpen = !acceptedOpen">
+        <Icon :name="acceptedOpen ? 'chevronDown' : 'chevronRight'" :size="14" />
+        <span class="acc-title">Accepted work</span>
+        <span class="counter">{{ split.accepted.length }}</span>
+      </button>
+      <div v-if="acceptedOpen" :id="bodyId" class="grid" :class="layout">
+        <button v-for="{ card: c, index: i } in split.accepted" :key="c.key" class="agent" :class="`s-${c.state}`" aria-haspopup="dialog" @click="emit('open', i)">
+          <span class="top">
+            <span class="who"><span class="square">{{ c.letter }}</span>Agent {{ c.letter }}</span>
+            <span class="pill"><span class="dot" :class="{ pulse: c.state === 'working' }" />{{ STATE_LABEL[c.state] }}</span>
+          </span>
+          <span class="mid">
+            <span class="title">{{ c.title }}</span>
+            <span class="brief">{{ c.brief }}</span>
+          </span>
+          <span class="foot">
+            <template v-if="c.state === 'working'">
+              <span v-if="pct(c) !== null" class="metric"><span class="track"><i :style="{ width: `${pct(c)}%` }" /></span>{{ c.steps![0] }} of {{ c.steps![1] }} steps</span>
+              <span v-else class="metric muted">No plan yet</span>
+              <Icon name="chevronRight" :size="15" class="chev" />
+            </template>
+            <template v-else>
+              <span class="signal" :class="{ flag: flagged(c) }"><Icon :name="flagged(c) ? 'alert' : 'check'" :size="14" />{{ c.signal ?? STATE_LABEL[c.state] }}</span>
+              <span class="open">Report <Icon name="chevronRight" :size="14" /></span>
+            </template>
+          </span>
+        </button>
+      </div>
+    </section>
   </section>
 </template>
 
@@ -126,4 +176,8 @@ const flagged = (c: AgentCard) => c.state === 'failed' || c.state === 'stopped' 
   .list .top { flex-direction: row; align-items: center; }
   .toolbar > .track { display: none; }
 }
+.accepted { display: grid; gap: 10px; }
+.acc-head { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 600; text-align: left; }
+.acc-head:hover, .acc-head:focus-visible { background: var(--surface-raised); border-color: var(--accent-line); }
+.acc-title { flex: 0 1 auto; }
 </style>
