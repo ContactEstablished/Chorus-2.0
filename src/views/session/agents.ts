@@ -158,12 +158,37 @@ export interface IndexedCard {
   index: number
 }
 
-/** Splits cards into active and accepted, each keeping its original order and original index. */
-export function splitAccepted(cards: AgentCard[]): { active: IndexedCard[]; accepted: IndexedCard[] } {
+/** Finished for good: nothing more can happen to these, so they move into Done by themselves. */
+export const FINISHED: ReadonlySet<CardState> = new Set<CardState>(['accepted', 'stopped', 'failed'])
+
+/**
+ * The user may set a card aside only when its agent has handed in and nothing is asked of them.
+ * Proposed, working and needs-you cards can never be hidden, so a dismissed card that comes back
+ * needing a decision shows again.
+ */
+export function canDismiss(card: AgentCard): boolean {
+  return card.state === 'reported' || card.state === 'verifying'
+}
+
+/** Splits cards into the board and Done, each keeping its original order and original index. */
+export function splitDone(cards: AgentCard[], dismissed: ReadonlySet<string>): { active: IndexedCard[]; done: IndexedCard[] } {
   const active: IndexedCard[] = []
-  const accepted: IndexedCard[] = []
-  cards.forEach((card, index) => (card.state === 'accepted' ? accepted : active).push({ card, index }))
-  return { active, accepted }
+  const done: IndexedCard[] = []
+  cards.forEach((card, index) => {
+    const isDone = FINISHED.has(card.state) || (canDismiss(card) && dismissed.has(card.key))
+    ;(isDone ? done : active).push({ card, index })
+  })
+  return { active, done }
+}
+
+const DONE_ORDER: CardState[] = ['accepted', 'reported', 'verifying', 'stopped', 'failed']
+
+/** "12 accepted · 1 stopped": what is in Done, by state. */
+export function doneSummary(done: IndexedCard[]): string {
+  return DONE_ORDER.map((s) => [s, done.filter((d) => d.card.state === s).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([s, n]) => `${n} ${STATE_LABEL[s].toLowerCase()}`)
+    .join(' · ')
 }
 
 /** Sections that carry problems open by default; the rest stay folded, the first open when nothing precedes it. */

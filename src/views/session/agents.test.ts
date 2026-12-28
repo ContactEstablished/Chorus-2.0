@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AssignmentView, SubagentView } from '../../ipc'
-import { fromAssignment, fromSubagent, handbackAgent, handbackBody, letter, modelLabel, openByDefault, reportsIn, splitAccepted, type AgentCard, type CardState } from './agents'
+import { fromAssignment, fromSubagent, handbackAgent, handbackBody, letter, modelLabel, openByDefault, reportsIn, splitDone, canDismiss, doneSummary, type AgentCard, type CardState } from './agents'
 
 const view = (over: Partial<SubagentView> = {}): SubagentView => ({
   id: 1, sessionId: 9, turnId: 4, agentId: 'abc123def', description: 'Task A: PII review', brief: 'Review the scrubber.',
@@ -62,22 +62,31 @@ describe('agent cards', () => {
   })
 })
 
-describe('splitAccepted', () => {
+describe('splitDone', () => {
   const mk = (states: CardState[]): AgentCard[] => states.map((state, i) => ({ key: `k${i}`, state }) as AgentCard)
-  it('separates accepted from the rest, keeping order and original indices', () => {
-    const { active, accepted } = splitAccepted(mk(['working', 'accepted', 'failed', 'accepted', 'proposed']))
-    expect(active.map((x) => [x.card.key, x.index])).toEqual([['k0', 0], ['k2', 2], ['k4', 4]])
-    expect(accepted.map((x) => [x.card.key, x.index])).toEqual([['k1', 1], ['k3', 3]])
+  const none = new Set<string>()
+  it('moves accepted, stopped and failed into Done, keeping order and original indices', () => {
+    const { active, done } = splitDone(mk(['working', 'accepted', 'failed', 'stopped', 'proposed']), none)
+    expect(active.map((x) => [x.card.key, x.index])).toEqual([['k0', 0], ['k4', 4]])
+    expect(done.map((x) => [x.card.key, x.index])).toEqual([['k1', 1], ['k2', 2], ['k3', 3]])
   })
-  it('handles all accepted', () => {
-    const { active, accepted } = splitAccepted(mk(['accepted', 'accepted']))
-    expect(active).toEqual([])
-    expect(accepted.map((x) => x.index)).toEqual([0, 1])
+  it('moves a dismissed card only when it may be set aside', () => {
+    const cards = mk(['reported', 'verifying', 'needs-you', 'working', 'proposed'])
+    const all = new Set(cards.map((c) => c.key))
+    const { active, done } = splitDone(cards, all)
+    expect(done.map((x) => x.index)).toEqual([0, 1])
+    expect(active.map((x) => x.index)).toEqual([2, 3, 4])
   })
-  it('handles none accepted and empty input', () => {
-    const none = splitAccepted(mk(['reported', 'needs-you', 'stopped', 'verifying']))
-    expect(none.accepted).toEqual([])
-    expect(none.active.map((x) => x.index)).toEqual([0, 1, 2, 3])
-    expect(splitAccepted([])).toEqual({ active: [], accepted: [] })
+  it('handles empty input', () => {
+    expect(splitDone([], none)).toEqual({ active: [], done: [] })
+  })
+  it('offers dismiss only on reported and verifying cards', () => {
+    const states: CardState[] = ['proposed', 'working', 'reported', 'verifying', 'accepted', 'needs-you', 'failed', 'stopped']
+    expect(mk(states).filter(canDismiss).map((c) => c.state)).toEqual(['reported', 'verifying'])
+  })
+  it('summarises Done by state', () => {
+    const { done } = splitDone(mk(['stopped', 'accepted', 'accepted', 'reported']), new Set(['k3']))
+    expect(doneSummary(done)).toBe('2 accepted · 1 reported · 1 stopped')
+    expect(doneSummary([])).toBe('')
   })
 })

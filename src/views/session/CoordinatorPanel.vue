@@ -11,8 +11,9 @@ import { commands, unwrap, type AssignmentView, type Board, type Decision, type 
 import { useViewStore } from '../../stores/view'
 import AgentBoard from './AgentBoard.vue'
 import AgentReport from './AgentReport.vue'
-import { fromAssignment } from './agents'
-import { needsAttention, readCollapsed, writeCollapsed } from './coordinatorCollapse'
+import { fromAssignment, splitDone } from './agents'
+import { choiceAfter, isCollapsed, isQuiet, needsAttention, readChoice, writeChoice, type CollapseChoice } from './coordinatorCollapse'
+import { useDismissed } from './dismissedCards'
 
 const props = defineProps<{ session: SessionSummary }>()
 const view = useViewStore()
@@ -21,11 +22,14 @@ const board = ref<Board | null>(null)
 const error = ref('')
 const busy = ref(false)
 const detailsOpen = ref(false)
-const collapsed = ref(readCollapsed(props.session.id))
-watch(() => props.session.id, (id) => { collapsed.value = readCollapsed(id) })
-function toggle(): void {
-  collapsed.value = !collapsed.value
-  writeCollapsed(props.session.id, collapsed.value)
+const choice = ref<CollapseChoice>(readChoice(props.session.id))
+watch(() => props.session.id, (id) => {
+  board.value = null
+  choice.value = readChoice(id)
+})
+function setChoice(next: CollapseChoice): void {
+  choice.value = next
+  writeChoice(props.session.id, next)
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -71,6 +75,19 @@ const reportOpen = ref<number | null>(null)
 const asking = computed(() => list.value.filter((a) => a.state === 'proposed' || a.state === 'needs-you'))
 const proposals = computed(() => list.value.filter((a) => a.state === 'proposed'))
 const attention = computed(() => needsAttention(list.value))
+const { dismissed } = useDismissed()
+// Null until this session's board has loaded, so a load never reads as "the work just finished".
+const quiet = computed<boolean | null>(() =>
+  board.value ? isQuiet(cards.value.length, splitDone(cards.value, dismissed.value).active.length, asking.value.length) : null,
+)
+watch(quiet, (now, before) => {
+  const next = choiceAfter(choice.value, before ?? null, now)
+  if (next !== choice.value) setChoice(next)
+})
+const collapsed = computed(() => isCollapsed(choice.value, quiet.value === true))
+function toggle(): void {
+  setChoice(collapsed.value ? 'expanded' : 'collapsed')
+}
 const count = (s: string) => list.value.filter((a) => a.state === s).length
 const headline = computed(() => {
   const parts: string[] = []
@@ -83,6 +100,8 @@ const headline = computed(() => {
   if (proposals.value.length) parts.push(`${proposals.value.length} proposed`)
   const accepted = count('accepted')
   if (accepted) parts.push(`${accepted} accepted`)
+  const stopped = count('stopped') + count('taken-over')
+  if (stopped) parts.push(`${stopped} stopped`)
   return parts.join(' · ') || 'No assignments yet'
 })
 const overall = computed(() => board.value?.overall ?? null)
