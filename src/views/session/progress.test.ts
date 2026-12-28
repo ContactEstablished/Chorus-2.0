@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProgressGlance, SessionProgress, StepStatus, TimeSplit, TimedStep, ToolGroup } from '../../ipc'
-import { cardLine, cardSegments, elapsedLabel, usualLabel, usualTitle, emptyLine, liveSecs, nowNext, skillChip, splitAria, splitLegend, splitNote, spokenDuration, stepDuration, stepTime, stopped, toolGroupLabel, toolSummary } from './progress'
+import { cardLine, cardSegments, elapsedLabel, usualLabel, usualTitle, emptyLine, foldedLine, liveSecs, nowNext, skillChip, splitAria, splitLegend, splitNote, spokenDuration, stepDuration, stepTime, stopped, toolGroupLabel, toolSummary } from './progress'
 
 const step = (over: Partial<TimedStep> = {}): TimedStep => ({
   kind: 'step', text: 'Build', status: 'completed', startedAtSecs: 100, secs: 300, runningSinceSecs: null, timed: true, skills: [], ...over,
@@ -162,5 +162,14 @@ describe('usual-time marker', () => {
   it('says which way and how many runs in its tooltip', () => {
     expect(usualTitle({ direction: 'shorter', usualSecs: 60, runs: 7 }, 'architect')).toBe('Much shorter than the architect skill usually takes (median of 7 runs)')
     expect(usualTitle({ direction: 'longer', usualSecs: 60, runs: 5 }, 'p16-probe')).toBe('Much longer than the p16-probe skill usually takes (median of 5 runs)')
+  })
+})
+
+describe('foldedLine', () => {
+  it('leads with the running step, then the count and next, then no plan', () => {
+    expect(foldedLine('2 of 5 steps', 'Run the tests', 'Commit')).toBe('Now: Run the tests')
+    expect(foldedLine('2 of 5 steps', null, 'Commit')).toBe('2 of 5 steps · Next: Commit')
+    expect(foldedLine('5 of 5 steps', null, null)).toBe('5 of 5 steps')
+    expect(foldedLine('', null, null)).toBe('No plan yet')
   })
 })

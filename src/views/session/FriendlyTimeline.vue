@@ -283,12 +283,17 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
     <AgentReport v-if="reportOpen !== null && cards[reportOpen]" :cards="cards" :index="reportOpen" :session-id="session.id" @move="reportOpen = $event" @close="reportOpen = null" />
 
     <div class="dock">
-      <div class="dock-inner">
-        <div v-if="pending.length" class="pending">
-          <ReplyCard v-for="p in pending" :key="`${p.runId}-${p.askId}`" :session-id="session.id" :pending="p" @refresh="load" @raw="emit('raw')" />
+      <div class="dock-extra">
+        <div class="dock-inner">
+          <div v-if="pending.length" class="pending">
+            <ReplyCard v-for="p in pending" :key="`${p.runId}-${p.askId}`" :session-id="session.id" :pending="p" @refresh="load" @raw="emit('raw')" />
+          </div>
+          <GrillCard v-if="grill.length" :key="`${session.id}-${latestTurn?.id}`" :session-id="session.id" :questions="grill" />
+          <NarratorPanel :session="session" :narrator="narrator" :error="narratorError" @refresh="load" />
         </div>
-        <GrillCard v-if="grill.length" :key="`${session.id}-${latestTurn?.id}`" :session-id="session.id" :questions="grill" />
-        <NarratorPanel :session="session" :narrator="narrator" :error="narratorError" @refresh="load" />
+      </div>
+      <!-- Outside the scrolling part, so the composer is always whole and in reach. -->
+      <div class="dock-inner">
         <FriendlyComposer :session-id="session.id" @raw="emit('raw')" />
       </div>
     </div>
@@ -297,8 +302,9 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); resi
 
 <style scoped>
 .friendly { height: 100%; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.thread { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.pinned { flex: none; display: grid; gap: 8px; padding: 14px clamp(18px, 2vw, 38px) 0; }
+.thread { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* Gives way before the conversation and the dock do: it scrolls inside when space is short. */
+.pinned { flex: 0 1 auto; min-height: 0; max-height: 45%; overflow-y: auto; display: grid; gap: 8px; padding: 14px clamp(18px, 2vw, 38px) 0; scrollbar-width: thin; }
 .pinned > * { width: 100%; max-width: 1600px; margin: 0 auto; }
 /* Positioned, so anything absolute inside a message (a screen-reader label) scrolls with it
    instead of hanging below the thread and making the whole page scroll. */
@@ -408,7 +414,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-heigh
 .jump:hover { background: var(--accent-hover); }
 
 /* The dock: requests, the glance bar and the composer, always in reach. */
-.dock { flex: none; max-height: 62%; overflow: auto; padding: 10px clamp(18px, 2vw, 38px) 14px; border-top: 1px solid var(--border); background: var(--bg); scrollbar-width: thin; }
+.dock { flex: none; max-height: 62%; display: flex; flex-direction: column; gap: 10px; padding: 10px clamp(18px, 2vw, 38px) 14px; border-top: 1px solid var(--border); background: var(--bg); }
+.dock-extra { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.dock-extra:not(:has(.dock-inner > *)) { display: none; }
+.dock > .dock-inner { flex: none; width: 100%; }
 .dock-inner { max-width: 1600px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .pending { display: grid; gap: 10px; }
 

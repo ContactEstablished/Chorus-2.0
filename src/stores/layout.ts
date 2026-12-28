@@ -20,5 +20,7 @@ export const useLayoutStore = defineStore('layout', () => {
   // P20: hidden by default; the choice is remembered.
   const detailsOpen = preference('chorus.layout.detailsOpen', false)
   const progressOpen = preference('chorus.layout.progressOpen', true)
-  return { railCollapsed, detailsOpen, progressOpen }
+  // Folded, the Progress panel is a single line in every session; the choice is remembered.
+  const progressFolded = preference('chorus.layout.progressFolded', false)
+  return { railCollapsed, detailsOpen, progressOpen, progressFolded }
 })

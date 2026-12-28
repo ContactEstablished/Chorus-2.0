@@ -91,6 +91,13 @@ export function nowNext(p: SessionProgress, now: number): { now: string | null; 
 }
 
 /** What an empty panel says, honestly (K10). */
+/** The folded panel's one line: the step now running, else the count, else "No plan yet". */
+export function foldedLine(count: string, now: string | null, next: string | null): string {
+  if (now) return `Now: ${now}`
+  if (count && next) return `${count} · Next: ${next}`
+  return count || 'No plan yet'
+}
+
 export function emptyLine(agent: AgentKind): string {
   return agent === 'opencode'
     ? "Chorus doesn't read opencode's checklist yet, so there is no plan here."

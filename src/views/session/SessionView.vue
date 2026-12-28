@@ -564,8 +564,10 @@ async function send(bytes: string): Promise<void> {
   color: var(--text-2);
 }
 .body {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  /* Room for the conversation and the composer: the panels above give way first. */
+  min-height: min(360px, 62%);
+  height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-rows: minmax(0, 1fr);

@@ -172,6 +172,11 @@ const LABEL: Record<string, string> = {
 
 <style scoped>
 .coord {
+  /* Shrinks before the conversation does (SessionView keeps room for the composer). */
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   margin: 0 20px 8px;
   padding: 10px 12px;
   border: 1px solid var(--border);
@@ -180,6 +185,7 @@ const LABEL: Record<string, string> = {
   font-size: 13px;
 }
 .head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -206,6 +212,8 @@ const LABEL: Record<string, string> = {
   padding: 2px 6px;
 }
 .body {
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: 45vh;
   overflow-y: auto;
 }
@@ -222,6 +230,7 @@ const LABEL: Record<string, string> = {
   overflow: hidden;
 }
 .bar {
+  flex: none;
   margin: 8px 0 4px;
 }
 .mini {

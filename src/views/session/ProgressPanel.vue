@@ -6,16 +6,18 @@
  * Numbers come from the back end; this only words them and ticks the running step.
  */
 import { computed, ref } from 'vue'
+import Icon from '../../components/Icon.vue'
 import type { SessionProgress, SessionSummary } from '../../ipc'
 import { useLayoutStore } from '../../stores/layout'
 import { useNow } from '../../shell/now'
 import { timeLabel } from './conversation'
-import { elapsedLabel, emptyLine, liveSecs, nowNext, skillChip, skillTitle, splitAria, splitLegend, splitNote, stepDuration, stepTime, stopped, toolGroupLabel, toolSummary, usualLabel, usualTitle } from './progress'
+import { elapsedLabel, emptyLine, foldedLine, liveSecs, nowNext, skillChip, skillTitle, splitAria, splitLegend, splitNote, stepDuration, stepTime, stopped, toolGroupLabel, toolSummary, usualLabel, usualTitle } from './progress'
 
 const props = defineProps<{ session: SessionSummary; progress: SessionProgress | null; error: string }>()
 const now = useNow(1000)
 const layout = useLayoutStore()
 const open = computed({ get: () => layout.progressOpen, set: (v: boolean) => { layout.progressOpen = v } })
+const folded = computed({ get: () => layout.progressFolded, set: (v: boolean) => { layout.progressFolded = v } })
 const toolsOpen = ref(false)
 
 const p = computed(() => props.progress)
@@ -28,6 +30,8 @@ const countLabel = computed(() => {
   if (!x || !x.total) return ''
   return `${x.done} of ${x.total} steps`
 })
+const foldedText = computed(() => foldedLine(countLabel.value, line.value?.now ?? null, line.value?.next ?? null))
+const foldedPct = computed(() => (p.value && p.value.total ? Math.round((100 * p.value.done) / p.value.total) : null))
 const planTitle = computed(() => (p.value?.planAtSecs ? `Plan updated ${timeLabel(p.value.planAtSecs)}` : ''))
 const thin = computed(() => rows.value.length > 30)
 const tools = computed(() => p.value?.currentTools ?? [])
@@ -47,7 +51,18 @@ const splitSince = computed(() => {
 </script>
 
 <template>
-  <section class="panel" aria-label="Progress">
+  <section v-if="folded" class="panel folded" aria-label="Progress">
+    <button class="fold-bar" aria-expanded="false" title="Show the Progress panel" @click="folded = false">
+      <Icon name="chevronRight" :size="15" />
+      <span class="fold-title">Progress</span>
+      <span v-if="line?.now" class="now-dot pulse" aria-hidden="true" />
+      <span class="fold-text">{{ foldedText }}</span>
+      <span v-if="foldedPct !== null" class="fold-track" aria-hidden="true"><i :style="{ width: `${foldedPct}%` }" /></span>
+      <span v-if="elapsed" class="fold-elapsed">{{ elapsed }}</span>
+    </button>
+    <p v-if="error" class="err" role="alert">Progress could not refresh: {{ error }}</p>
+  </section>
+  <section v-else class="panel" aria-label="Progress">
     <div class="head">
       <div class="titles">
         <h2>{{ countLabel || 'Progress' }}</h2>
@@ -56,6 +71,7 @@ const splitSince = computed(() => {
         <span class="elapsed">{{ elapsed }}</span>
       </div>
       <button v-if="canHide" class="toggle" :aria-expanded="open" @click="open = !open">{{ open ? 'Hide' : 'Show' }}</button>
+      <button class="toggle fold" aria-expanded="true" aria-label="Fold Progress to one line" title="Fold to one line" @click="folded = true"><Icon name="chevronDown" :size="16" /></button>
     </div>
 
     <div v-if="hasRows" class="segments" :class="{ thin }" aria-hidden="true">
@@ -161,6 +177,16 @@ h2 { margin: 0; font-family: var(--font-heading); font-size: 18px; font-weight: 
 .count { font-size: 12px; color: var(--text-2); }
 .toggle { border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); border-radius: var(--radius-control); padding: 6px 12px; min-height: 34px; font-size: 13px; }
 .toggle:hover { color: var(--text); }
+.toggle.fold { display: inline-grid; place-items: center; padding: 0 9px; }
+
+.fold-bar { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 16px; border: 0; background: none; color: var(--text-2); font-size: 13px; text-align: left; }
+.fold-bar:hover, .fold-bar:focus-visible { background: var(--surface-raised); color: var(--text); }
+.fold-title { flex: none; font-weight: 600; color: var(--text); }
+.fold-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fold-track { flex: none; width: 90px; height: 5px; border-radius: 3px; background: var(--border-strong); overflow: hidden; }
+.fold-track i { display: block; height: 100%; background: var(--progress-fill); }
+.fold-elapsed { flex: none; font-family: var(--font-mono); font-size: 13px; color: var(--text); }
+.panel.folded { box-shadow: none; }
 
 .segments { display: flex; gap: 4px; padding: 0 20px 12px; }
 .segments.thin { gap: 1px; }
